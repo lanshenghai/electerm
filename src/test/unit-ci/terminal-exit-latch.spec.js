@@ -144,6 +144,13 @@ describe('terminal exit latch', () => {
     assert.equal(ime.userTypeExit, false)
   })
 
+  test('tab completion stops the proof, even for exit', async () => {
+    const term = await fakeTerm('exit')
+    term.handleInputEvent('\t')
+    term.handleInputEvent('\r')
+    assert.equal(term.userTypeExit, false, 'completion filled in text the user did not type')
+  })
+
   test('Ctrl+D arms the latch only on an empty line', async () => {
     const empty = await fakeTerm('')
     empty.handleInputEvent('\x04')

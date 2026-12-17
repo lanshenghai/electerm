@@ -108,8 +108,30 @@ export const suggestionsMixin = {
     return lineText.slice(commandStart)
   },
 
-  setCurrentInput (value) {
-    this.currentInput = value
+  /**
+   * The line was rewritten programmatically - a suggestion was inserted - so
+   * the keystroke tracking no longer describes it. Drop the proof rather than
+   * seed trusted text: the backspace rewrite may not land exactly as expected
+   * on every device, and readers falling back to the rendered buffer (which
+   * the echo keeps honest) can not then record a command that never ran.
+   */
+  invalidateTypedLine () {
+    this.typedLine = { text: '', trusted: false }
+  },
+
+  /**
+   * The line composed from keystrokes, when the line proves itself: the
+   * typed line only stays trusted while every chunk arrived as an editable
+   * keystroke (no cursor keys, history recall, paste, IME, tab completion).
+   * Returns `null` when the line can not be trusted, meaning the rendered
+   * buffer is the only remaining source - on network gear that row carries
+   * an unstripped device prompt (`<HOST>exit`), so prefer this whenever it
+   * is not `null`.
+   * @returns {string|null}
+   */
+  getTypedInput () {
+    const line = this.typedLine || emptyTypedLine()
+    return line.trusted === true ? line.text : null
   },
 
   /**
@@ -149,8 +171,10 @@ export const suggestionsMixin = {
 
   /**
    * Track the composed line from the keystrokes and remember whether the
-   * submitted one ends the session. History still reads the rendered buffer
-   * (`getCurrentInput`), which needs a prompt it can recognise.
+   * submitted one ends the session. The composed line is also the source for
+   * history and suggestions whenever it proves itself (`getTypedInput`); the
+   * rendered buffer (`getCurrentInput`) stays as the fallback for lines that
+   * do not.
    */
   handleInputEvent (d) {
     const line = this.typedLine || emptyTypedLine()
@@ -162,7 +186,15 @@ export const suggestionsMixin = {
     }
     // Handle Enter - add command to history
     if (d === '\r' || d === '\n') {
-      const currentCmd = this.getCurrentInput()
+      // Record what the user actually typed. The keystroke line is the
+      // honest source whenever it proves itself (trusted): on network gear
+      // the rendered row carries the device prompt (`<HOST>exit`), which no
+      // prompt shape strips, so history used to capture the whole row and a
+      // deliberate `exit` never landed as `exit`. A line edited behind our
+      // back (history recall, paste, IME, tab completion) proves nothing;
+      // fall back to the rendered buffer for those, as before.
+      const typedCmd = this.getTypedInput()
+      const currentCmd = typedCmd !== null ? typedCmd : this.getCurrentInput()
       if (currentCmd && currentCmd.trim() && this.shouldUseManualHistory()) {
         window.store.addCmdHistory(currentCmd.trim())
       }
@@ -229,7 +261,11 @@ export const suggestionsMixin = {
     if (!this._openSuggestionsDebounced) {
       this._openSuggestionsDebounced = debounce(() => {
         if (!this.canShowSuggestions()) return
-        const data = this.getCurrentInput()
+        // Prefer the keystroke line: the buffer read carries whatever prompt
+        // shape it can strip, and on network gear nothing is stripped, so the
+        // query would be `<HOST>exit` - no suggestion matches that, and an
+        // untouched device line is not empty either.
+        const data = this.getTypedInput() ?? this.getCurrentInput()
         if (!data) {
           this.closeSuggestions()
           return

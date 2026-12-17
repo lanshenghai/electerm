@@ -6,6 +6,7 @@ import { appendMandatoryGuardrails } from '../ai/ai-guardrails'
 import { isAIDisabled } from '../../common/ai-feature'
 import { matchCommands } from '../../common/cmd-matcher'
 import { backspaceSequence } from '../../common/terminal-key-sequences'
+import { endsWithBoundary } from './typed-line'
 import classnames from 'classnames'
 import {
   LoadingOutlined
@@ -280,12 +281,22 @@ export default class TerminalCmdSuggestions extends Component {
       if (!item) return
       if (!passwordMode) {
         const terminal = refs.get('term-' + window.store.activeTabId)
-        const currentInput = terminal?.getCurrentInput?.() || ''
+        // Prefer the keystroke line when it proves itself: on network gear
+        // the rendered row carries an unstripped device prompt (`<HOST>exit`),
+        // so equality against the buffer never matches and this Enter used to
+        // fall through to a backspace rewrite that executed nothing.
+        const typed = terminal?.getTypedInput?.() ?? null
+        const currentInput = typed !== null ? typed : (terminal?.getCurrentInput?.() || '')
         // The highlighted command is already the whole input line, so
         // there is nothing left to insert: this Enter belongs to the
         // shell - let it run the command (the dropdown then closes
         // through the normal '\r' path in the suggestions mixin).
         if (item.command === currentInput) return
+        // Untrusted line: the buffer read is all there is and may carry an
+        // unstripped prompt. Recognize "the line already ends with the
+        // highlighted command" at a word or prompt boundary; the boundary
+        // check keeps `myexit` from matching the suggestion `exit`.
+        if (typed === null && endsWithBoundary(currentInput, item.command)) return
       }
       // Password mode sends password + Enter on select, same as a mouse
       // click on the row, so the highlighted password is what gets sent.
@@ -332,9 +343,13 @@ export default class TerminalCmdSuggestions extends Component {
     }
 
     const { command } = item
-    // Read current input from buffer directly to avoid stale state
-    // (onData fires before echo, so this.state.cmd may lag behind)
-    const currentInput = terminal.getCurrentInput() || ''
+    // Read the current input directly to avoid stale state (onData fires
+    // before echo, so this.state.cmd may lag behind). Prefer the keystroke
+    // line when it proves itself: on network gear the buffer row carries the
+    // device prompt, and a backspace count taken from it would eat the
+    // prompt along with the input.
+    const typed = terminal.getTypedInput?.() ?? null
+    const currentInput = typed !== null ? typed : (terminal.getCurrentInput() || '')
     let txt = ''
     if (currentInput && command.startsWith(currentInput)) {
       txt = command.slice(currentInput.length)
@@ -351,8 +366,10 @@ export default class TerminalCmdSuggestions extends Component {
       txt = pre + command
     }
     terminal.attachAddon._sendData(txt)
-    // Update the terminal's currentInput to reflect the full command
-    terminal.setCurrentInput(command)
+    // The line was just rewritten behind the keystroke tracking's back:
+    // drop its proof so history and suggestions fall back to the buffer,
+    // which the echo will keep honest.
+    terminal.invalidateTypedLine?.()
     terminal.term.focus()
     this.closeSuggestions()
   }

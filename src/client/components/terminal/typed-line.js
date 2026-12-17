@@ -13,8 +13,9 @@
  * that (it can return 0 after its own idle timeout, see session-end.js).
  *
  * `trusted: false` means text reached the line without passing through
- * here - cursor keys, history recall, bracketed paste, an IME commit. The
- * accumulated line then proves nothing and must not be used.
+ * here - cursor keys, history recall, bracketed paste, an IME commit, tab
+ * completion. The accumulated line then proves nothing and must not be
+ * used; readers fall back to the rendered buffer.
  */
 
 // Commands that end a session on purpose: unix shells, network gear CLIs.
@@ -29,9 +30,14 @@ export const emptyTypedLine = () => ({ text: '', trusted: true })
  * @returns {{text: string, trusted: boolean}}
  */
 export function applyTypedInput (line, d) {
-  // tab completes text the user did not type
-  if (!d || d === '\t') {
+  if (!d) {
     return line
+  }
+  if (d === '\t') {
+    // Tab completion fills in text the user did not type: the rendered row
+    // no longer equals the composed keystrokes, so the line stops proving
+    // itself even though its text stays what was typed.
+    return { text: line.text, trusted: false }
   }
   if (d.includes('\x1b')) {
     // escape sequence: the line was changed behind our back
@@ -60,4 +66,25 @@ export function applyTypedInput (line, d) {
  */
 export function isExitCommandLine (line) {
   return line.trusted === true && exitCommandReg.test(line.text.trim())
+}
+
+// Characters a rendered prompt can end on: unix `$ #`, cisco/comware `>`,
+// csh `%`, sysname brackets `]`, parens `)`.
+const PROMPT_TAIL_CHARS = '>$#%\\])'
+
+/**
+ * Does `text` end with `suffix` starting at a word or prompt boundary?
+ *
+ * Only for lines that can not be trusted to the keystrokes: the rendered
+ * row may carry an unstripped device prompt (`<HOST>exit`), and the
+ * suggestion guard has to recognize "the line already ends with the
+ * highlighted command" without matching mid-word (`myexit` + `exit` must
+ * not match).
+ */
+export function endsWithBoundary (text, suffix) {
+  const str = String(text || '')
+  const idx = str.length - suffix.length
+  if (!suffix || idx < 0 || !str.endsWith(suffix)) return false
+  const before = idx === 0 ? '' : str[idx - 1]
+  return !before || /\s/.test(before) || PROMPT_TAIL_CHARS.includes(before)
 }
