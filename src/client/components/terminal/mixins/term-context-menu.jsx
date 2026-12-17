@@ -125,6 +125,23 @@ export const contextMenuMixin = {
         }
       )
     }
+    if (this.props.fullscreen) {
+      // An escape hatch that does not depend on remembering the shortcut, or
+      // on spotting the float button (which on Windows sits under the native
+      // caption buttons — see remote-float-control.styl). The extra shows the
+      // current binding so the shortcut is taught every time.
+      items.push(
+        {
+          type: 'divider'
+        },
+        {
+          key: 'onExitFullscreen',
+          icon: <iconsMap.FullscreenExitOutlined />,
+          label: e('togglefullscreen'),
+          extra: this.getShortcut('app_togglefullscreen')
+        }
+      )
+    }
     return items
   },
 
@@ -224,6 +241,10 @@ export const contextMenuMixin = {
 
   onSelectAll () {
     this.getVisibleTerminal().selectAll()
+  },
+
+  onExitFullscreen () {
+    window.store.toggleSessFullscreen(false)
   },
 
   pasteTextTooLong () {

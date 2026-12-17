@@ -4,6 +4,16 @@
   right 10px
   z-index 9999
 
+// Same trap as the pinned right panel (see side-panel-r/right-side-panel.styl):
+// on Windows the native min/max/close buttons are drawn over the top-right
+// corner (.wco on the root) and the OS takes every click in that 36px strip,
+// so the float button — the on-screen way out of session fullscreen — was
+// covered and unclickable, leaving Alt+F as the only exit. Drop it below the
+// strip, keeping the same 10px gap.
+.wco
+  .remote-float-control
+    top 46px
+
 .remote-float-control-inline
   display inline-block
   position relative
