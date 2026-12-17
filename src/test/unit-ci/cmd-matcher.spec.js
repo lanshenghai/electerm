@@ -1,0 +1,82 @@
+const { describe, test } = require('node:test')
+const assert = require('node:assert/strict')
+
+// cmd-matcher.js is pure logic, no DOM or store needed.
+const loadMatcher = () => import('../../client/common/cmd-matcher.js')
+
+describe('command fuzzy matcher', () => {
+  test('letters with spaces match commands they appear in, in order', async () => {
+    const { matchCommands, scoreCommand } = await loadMatcher()
+    const history = [
+      'ls',
+      'cd /tmp',
+      'show version',
+      'show platform ha-status',
+      'ping 10.0.0.1'
+    ]
+    // The reported use case: "p s" finds "show platform ha-status"
+    // (p -> platform, s -> status); spaces in the query are ignored.
+    const res = matchCommands(history, 'p s')
+    assert.deepEqual(res, ['show platform ha-status'])
+    assert.deepEqual(matchCommands(history, 'ps'), res, 'spaces are optional')
+    assert.deepEqual(
+      matchCommands(history, 'P  S'),
+      res,
+      'matching is case-insensitive and space-runs collapse'
+    )
+    assert.ok(scoreCommand('show platform ha-status', 'p s') > 0)
+  })
+
+  test('prefix matches outrank every subsequence match', async () => {
+    const { matchCommands, scoreCommand } = await loadMatcher()
+    // 'zshow' only matches as an ordered subsequence of "sho"
+    assert.ok(scoreCommand('zshow', 'sho') > 0)
+    assert.ok(scoreCommand('show platform', 'sho') > scoreCommand('zshow', 'sho'))
+    assert.deepEqual(
+      matchCommands(['zshow', 'show platform'], 'sho'),
+      ['show platform', 'zshow']
+    )
+    // Exact match beats prefix, prefix beats shorter... exact always wins
+    assert.ok(scoreCommand('ls', 'ls') > scoreCommand('ls-only', 'ls'))
+    assert.deepEqual(
+      matchCommands(['ls-only', 'ls', 'lsof'], 'ls'),
+      ['ls', 'lsof', 'ls-only']
+    )
+  })
+
+  test('short queries only match word starts, keeping noise out', async () => {
+    const { matchCommands } = await loadMatcher()
+    // "s" must not surface "ls": its "s" sits mid-word
+    assert.deepEqual(matchCommands(['ls', 'show version'], 's'), ['show version'])
+    // ...but a two-letter query may still land on word starts
+    assert.deepEqual(
+      matchCommands(['show platform ha-status', 'help'], 'p'),
+      ['show platform ha-status']
+    )
+    // Longer queries may match mid-word
+    assert.deepEqual(
+      matchCommands(['show platform ha-status'], 'wps'),
+      ['show platform ha-status']
+    )
+  })
+
+  test('drops commands with no match, empty queries and empty commands', async () => {
+    const { matchCommands, scoreCommand } = await loadMatcher()
+    assert.deepEqual(matchCommands(['ls', 'cd'], 'xyz'), [])
+    assert.equal(scoreCommand('', 'l'), -1)
+    assert.equal(scoreCommand(null, 'l'), -1)
+    assert.deepEqual(matchCommands([null, '', 'ls'], 'l'), ['ls'])
+    // An empty query matches everything, input order kept
+    assert.deepEqual(matchCommands(['b', 'a'], ''), ['b', 'a'])
+  })
+
+  test('ties keep input order and the result is capped', async () => {
+    const { matchCommands } = await loadMatcher()
+    // Equal scores: stable sort keeps the history order (oldest first)
+    assert.deepEqual(matchCommands(['shell', 'shout'], 'sh'), ['shell', 'shout'])
+    const many = Array.from({ length: 60 }, (_, i) => `cmd-${i}`)
+    assert.equal(matchCommands(many, 'cmd').length, 50, 'default cap is 50')
+    assert.equal(matchCommands(many, 'cmd', 10).length, 10)
+    assert.deepEqual(matchCommands(many, 'cmd', 2), ['cmd-0', 'cmd-1'])
+  })
+})

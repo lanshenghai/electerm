@@ -2,28 +2,34 @@ import { memo, useEffect } from 'react'
 import { Button } from 'antd'
 import {
   ReloadOutlined,
-  CloseOutlined
+  CloseOutlined,
+  DisconnectOutlined
 } from '@ant-design/icons'
 
 const e = window.translate
 
 /**
- * Shown over a dead terminal pane. Deliberately a DOM overlay and not
- * `term.write()`: anything written into the buffer is captured by
+ * Shown over a dead terminal pane as a compact corner marker (MobaXterm/WindTerm
+ * style): pinned to the bottom-right of the pane instead of covering its middle,
+ * so the session history underneath stays readable. Deliberately a DOM overlay
+ * and not `term.write()`: anything written into the buffer is captured by
  * `socketMixin.getReloadState()` (serializeAddon + alternate-buffer snapshot)
  * and replayed into the *next* session after a restart, and it would also land
  * in the terminal log file and in copy selections.
  *
  * It only offers actions that already act on a dead session - reload (which
- * restarts it) and close - and prints each one's shortcut next to the button,
- * so the keyboard path stays discoverable without anything new to learn and
- * without new locale strings. Both states share the component, so a user with
- * auto reconnect on never sees a countdown and a notice at the same time.
+ * restarts it) and close - as small icon buttons, with each shortcut in the
+ * button's tooltip, so the keyboard path stays discoverable without anything
+ * new to learn and without new locale strings (`socketCloseTip`, `retry`,
+ * `reload` and `close` all ship with electerm-locales). Both states share the
+ * component, so a user with auto reconnect on sees the countdown appended to
+ * the marker text instead of a second element.
  *
  * `stopped` covers a session that never came up as well as one that died, so a
  * failed connection gets the same two ways out. `terminal-error-handle.jsx`
- * renders alongside it in that case and keeps the message: this box is centred
- * and that alert is pinned to the top of the pane, so neither hides the other.
+ * renders alongside it in that case and keeps the message: this marker sits in
+ * the bottom-right corner and that alert is pinned to the top of the pane, so
+ * neither hides the other.
  */
 export default memo(function SessionStatusOverlay ({
   active,
@@ -60,6 +66,8 @@ export default memo(function SessionStatusOverlay ({
   if (!visible) return null
 
   const reloadKeys = [reloadShortcut, 'Enter'].filter(Boolean).join(' / ')
+  const reloadTitle = `${reloadLabel} (${reloadKeys})`
+  const closeTitle = `${e('close')} (${closeShortcut})`
   // The click must not reach `session.jsx`'s handleClick, which does
   // `store.activeTabId = this.props.tab.id`. It fires after this handler, so it
   // would point activeTabId back at the tab we are in the middle of replacing
@@ -70,38 +78,28 @@ export default memo(function SessionStatusOverlay ({
     fn()
   }
   return (
-    <div className='terminal-session-stopped pd1'>
-      {
-        reconnecting && (
-          <div className='pd1'>
-            {e('autoReconnectTerminal')}: {countdown}s
-          </div>
-        )
-      }
-      <div className='terminal-session-actions pd1y'>
-        <p>
-          <Button
-            type='default'
-            icon={<ReloadOutlined />}
-            title={`${reloadLabel} (${reloadKeys})`}
-            onClick={stop(onReload)}
-          >
-            {reloadLabel}
-            <span className='mg1l'>{reloadKeys}</span>
-          </Button>
-        </p>
-        <p>
-          <Button
-            type='default'
-            icon={<CloseOutlined />}
-            title={`${e('close')} (${closeShortcut})`}
-            onClick={stop(onClose)}
-          >
-            {e('close')}
-            <span className='mg1l'>{closeShortcut}</span>
-          </Button>
-        </p>
-      </div>
+    <div className='terminal-session-stopped'>
+      <DisconnectOutlined className='terminal-session-marker-icon' />
+      <span className='terminal-session-marker-text'>
+        {e('socketCloseTip')}
+        {reconnecting && ` · ${e('retry')} ${countdown}s`}
+      </span>
+      <Button
+        size='small'
+        type='text'
+        icon={<ReloadOutlined />}
+        title={reloadTitle}
+        aria-label={reloadTitle}
+        onClick={stop(onReload)}
+      />
+      <Button
+        size='small'
+        type='text'
+        icon={<CloseOutlined />}
+        title={closeTitle}
+        aria-label={closeTitle}
+        onClick={stop(onClose)}
+      />
     </div>
   )
 })

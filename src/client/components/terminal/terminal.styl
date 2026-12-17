@@ -184,6 +184,11 @@
     background-color var(--main-lighter)
     .suggestion-delete
       visibility visible
+  // Keyboard-highlighted row (arrow keys / hover sync): same look as :hover
+  &.selected
+    background-color var(--main-lighter)
+    .suggestion-delete
+      visibility visible
 
 .suggestion-command
   flex-grow 1
@@ -222,6 +227,10 @@
   max-height 200px
   overflow-y scroll
 
+// Shared "session stopped" box. vnc-session.jsx renders this centred over the
+// pane; the terminal pane re-scopes the same class to the compact corner pill
+// below, and the class name doubles as an e2e locator (0102/0103), so both
+// consumers keep it.
 .terminal-session-stopped
   position absolute
   left 50%
@@ -234,6 +243,38 @@
   line-height 1.7
   white-space nowrap
   z-index 110
+
+// MobaXterm/WindTerm-style disconnect marker: a small pill anchored to the
+// bottom-right corner instead of a box over the middle of the pane, so the
+// session history underneath stays readable. `right 22px` clears the
+// transparent `.term-search-bar` strip (right 0, width 16px); the bottom edge
+// stays clear of `.terminal-fontsize-reset` at the bottom-left.
+.term-wrap
+  .terminal-session-stopped
+    left auto
+    top auto
+    right 22px
+    bottom 6px
+    transform none
+    display flex
+    align-items center
+    gap 6px
+    max-width calc(100% - 32px)
+    padding 2px 4px 2px 8px
+    border 1px solid var(--main-lighter)
+    border-radius 14px
+    box-shadow 0 1px 4px rgba(0, 0, 0, 0.15)
+    font-size 12px
+    line-height 20px
+    .terminal-session-marker-icon
+      color var(--error)
+      flex-shrink 0
+    .terminal-session-marker-text
+      min-width 0
+      overflow hidden
+      text-overflow ellipsis
+    .ant-btn
+      flex-shrink 0
 
 .terminal-error-handle
   position absolute

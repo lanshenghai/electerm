@@ -705,9 +705,12 @@ export default class VncSession extends PureComponent {
     )
   }
 
-  // Reuses the terminal pane's centred "stopped" box. Inside the mount and not
-  // beside it: in fit mode the shell stretches every direct child of the
-  // viewport to 100%, which defeats the box's shrink-to-fit centring.
+  // Shares the `.terminal-session-stopped` class with the terminal pane's
+  // disconnect marker but keeps the centred box look: the terminal pane
+  // re-scopes that class to a compact bottom-right pill under `.term-wrap`
+  // (see terminal.styl). Inside the mount and not beside it: in fit mode the
+  // shell stretches every direct child of the viewport to 100%, which defeats
+  // the box's shrink-to-fit centring.
   renderFailure () {
     const { failure } = this.state
     if (!failure) {

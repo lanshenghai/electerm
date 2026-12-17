@@ -1,9 +1,14 @@
 import React from 'react'
 import { CloseCircleOutlined } from '@ant-design/icons'
+import classnames from 'classnames'
 
-const SuggestionItem = ({ item, onSelect, onDelete }) => {
+const SuggestionItem = ({ item, index, selected, onSelect, onHover, onDelete }) => {
   const handleClick = () => {
     onSelect(item)
+  }
+
+  const handleMouseEnter = () => {
+    onHover?.(index)
   }
 
   const handleDelete = (e) => {
@@ -17,7 +22,11 @@ const SuggestionItem = ({ item, onSelect, onDelete }) => {
     : item.command
 
   return (
-    <div className='suggestion-item' onClick={handleClick}>
+    <div
+      className={classnames('suggestion-item', { selected })}
+      onClick={handleClick}
+      onMouseEnter={handleMouseEnter}
+    >
       <span className='suggestion-command'>
         {displayText}
       </span>

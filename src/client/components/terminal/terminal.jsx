@@ -510,7 +510,8 @@ class Term extends Component {
             // Shown for a failed start too, not just a broken one: the error
             // alert says what went wrong, these are the way out of it. The two
             // do not stack - the alert is pinned to the top of the pane and
-            // this one is centred, so the message stays readable.
+            // this marker sits in the bottom-right corner, so the message
+            // stays readable.
             active={isActive}
             terminalInput={this.term?.textarea}
             stopped={this.state.sessionStopped}

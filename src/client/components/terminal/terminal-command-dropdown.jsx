@@ -4,6 +4,8 @@ import SuggestionItem from './cmd-item'
 import { aiSuggestionsCache } from '../../common/cache'
 import { appendMandatoryGuardrails } from '../ai/ai-guardrails'
 import { isAIDisabled } from '../../common/ai-feature'
+import { matchCommands } from '../../common/cmd-matcher'
+import { backspaceSequence } from '../../common/terminal-key-sequences'
 import classnames from 'classnames'
 import {
   LoadingOutlined
@@ -18,14 +20,22 @@ export default class TerminalCmdSuggestions extends Component {
     cmdIsDescription: false,
     reverse: false,
     cmd: '',
-    passwordMode: false
+    passwordMode: false,
+    // Keyboard-highlighted row (0 = first visible item)
+    selectIndex: 0
   }
 
   componentDidMount () {
     refsStatic.add('terminal-suggestions', this)
   }
 
-  componentDidUpdate (prevProps) {
+  componentDidUpdate (prevProps, prevState) {
+    if (
+      this.state.showSuggestions &&
+      prevState.selectIndex !== this.state.selectIndex
+    ) {
+      this.scrollSelectedIntoView()
+    }
     const { activeTabId } = this.props
     if (prevProps.activeTabId === activeTabId) return
     if (this.state.showSuggestions) this.closeSuggestions()
@@ -123,7 +133,10 @@ export default class TerminalCmdSuggestions extends Component {
     }
     if (!this.state.showSuggestions) {
       document.addEventListener('click', this.handleClickOutside)
-      document.addEventListener('keydown', this.handleKeyDown)
+      // Capture phase: the list has to see the navigation keys before
+      // xterm's own textarea handler consumes them and forwards them to
+      // the pty. The same `true` flag must be passed on removal.
+      document.addEventListener('keydown', this.handleKeyDown, true)
     }
 
     const {
@@ -151,19 +164,26 @@ export default class TerminalCmdSuggestions extends Component {
       position.top = top + cellHeight
     }
     this._suggestionsCache = null
-    this.setState({
+    this.setState(prev => ({
       showSuggestions: true,
       cursorPosition: position,
       cmd,
       reverse,
-      passwordMode: false
-    })
+      passwordMode: false,
+      // A new query re-ranks the list, so the keyboard highlight starts at
+      // the first item again; a refresh that only repositions (late echo,
+      // resize) keeps the current selection.
+      selectIndex: cmd === prev.cmd ? prev.selectIndex : 0
+    }))
   }
 
   openPasswordSuggestions = (cursorPosition) => {
     if (!this.state.showSuggestions) {
       document.addEventListener('click', this.handleClickOutside)
-      document.addEventListener('keydown', this.handleKeyDown)
+      // Capture phase: the list has to see the navigation keys before
+      // xterm's own textarea handler consumes them and forwards them to
+      // the pty. The same `true` flag must be passed on removal.
+      document.addEventListener('keydown', this.handleKeyDown, true)
     }
 
     const {
@@ -193,13 +213,14 @@ export default class TerminalCmdSuggestions extends Component {
       cursorPosition: position,
       cmd: '',
       reverse,
-      passwordMode: true
+      passwordMode: true,
+      selectIndex: 0
     })
   }
 
   closeSuggestions = () => {
     document.removeEventListener('click', this.handleClickOutside)
-    document.removeEventListener('keydown', this.handleKeyDown)
+    document.removeEventListener('keydown', this.handleKeyDown, true)
     const {
       aiSuggestions
     } = this.state
@@ -212,7 +233,8 @@ export default class TerminalCmdSuggestions extends Component {
     this.setState({
       showSuggestions: false,
       aiSuggestions: [],
-      passwordMode: false
+      passwordMode: false,
+      selectIndex: 0
     })
   }
 
@@ -224,9 +246,64 @@ export default class TerminalCmdSuggestions extends Component {
   }
 
   handleKeyDown = (event) => {
+    // While an IME composition is in flight, Enter/arrows belong to the
+    // input method (candidate confirm, inline prediction) - never steal
+    // them from it.
+    if (event.isComposing) return
     if (event.key === 'Escape') {
       this.closeSuggestions()
+      return
     }
+    const passwordMode = this.state.passwordMode
+    // The key handler must rank against the list actually on screen: in
+    // password mode that is the stored-password list, not the command list.
+    const suggestions = passwordMode
+      ? this.getPasswordSuggestions()
+      : this.getSuggestions()
+    if (!suggestions.length) return
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      // While the list is open it owns the arrow keys: letting them through
+      // would walk the shell history at the same time as moving the
+      // highlight. Clamped at both ends, no wrap-around.
+      event.preventDefault()
+      event.stopPropagation()
+      const max = suggestions.length - 1
+      this.setState({
+        selectIndex: event.key === 'ArrowDown'
+          ? Math.min(this.state.selectIndex + 1, max)
+          : Math.max(this.state.selectIndex - 1, 0)
+      })
+      return
+    }
+    if (event.key === 'Enter') {
+      const item = suggestions[Math.min(this.state.selectIndex, suggestions.length - 1)]
+      if (!item) return
+      if (!passwordMode) {
+        const terminal = refs.get('term-' + window.store.activeTabId)
+        const currentInput = terminal?.getCurrentInput?.() || ''
+        // The highlighted command is already the whole input line, so
+        // there is nothing left to insert: this Enter belongs to the
+        // shell - let it run the command (the dropdown then closes
+        // through the normal '\r' path in the suggestions mixin).
+        if (item.command === currentInput) return
+      }
+      // Password mode sends password + Enter on select, same as a mouse
+      // click on the row, so the highlighted password is what gets sent.
+      event.preventDefault()
+      event.stopPropagation()
+      this.handleSelect(item)
+    }
+  }
+
+  handleHover = (index) => {
+    // Keep the keyboard highlight on whatever the pointer is over, so
+    // Enter always acts on the item the user is looking at.
+    this.setState({ selectIndex: index })
+  }
+
+  scrollSelectedIntoView = () => {
+    const list = document.querySelector('.terminal-suggestions-list')
+    list?.children?.[this.state.selectIndex]?.scrollIntoView?.({ block: 'nearest' })
   }
 
   handleDelete = (item) => {
@@ -262,7 +339,15 @@ export default class TerminalCmdSuggestions extends Component {
     if (currentInput && command.startsWith(currentInput)) {
       txt = command.slice(currentInput.length)
     } else {
-      const pre = '\b'.repeat(currentInput.length)
+      // Fuzzy match: the selected command may only share letters with the
+      // input, so rewrite the whole line. Clear it with the same backspace
+      // byte this session's backspace key sends (backspaceMode setting),
+      // which is guaranteed to delete exactly currentInput characters; a
+      // plain '\b' would move the cursor left under bash/zsh readline
+      // instead of deleting.
+      const backspaceMode = terminal.props.config?.backspaceMode ||
+        window.store.config?.backspaceMode
+      const pre = backspaceSequence(backspaceMode).repeat(currentInput.length)
       txt = pre + command
     }
     terminal.attachAddon._sendData(txt)
@@ -274,8 +359,9 @@ export default class TerminalCmdSuggestions extends Component {
 
   processCommands = (commands = [], type, uniqueCommands, res) => {
     const { cmd } = this.state
-    commands
-      .filter(command => command && command.startsWith(cmd))
+    // Fuzzy match letters (spaces ignored) so "p s" can find
+    // "show platform ha-status"; prefix matches still rank first.
+    matchCommands(commands, cmd)
       .forEach(command => {
         if (!uniqueCommands.has(command)) {
           uniqueCommands.add(command)
@@ -395,6 +481,13 @@ export default class TerminalCmdSuggestions extends Component {
     const suggestions = passwordMode
       ? this.getPasswordSuggestions()
       : this.getSuggestions()
+    // The list can shrink while the highlight sits past its end (query
+    // changed between renders); clamp so there is always exactly one
+    // selected item, and an empty list selects nothing.
+    const selectIndex = Math.min(
+      this.state.selectIndex,
+      Math.max(suggestions.length - 1, 0)
+    )
     const cls = classnames('terminal-suggestions-wrap', {
       reverse
     })
@@ -403,12 +496,15 @@ export default class TerminalCmdSuggestions extends Component {
         {!passwordMode && this.renderSticky('top')}
         <div className='terminal-suggestions-list'>
           {
-            suggestions.map(item => {
+            suggestions.map((item, index) => {
               return (
                 <SuggestionItem
                   key={item.id}
                   item={item}
+                  index={index}
+                  selected={index === selectIndex}
                   onSelect={this.handleSelect}
+                  onHover={this.handleHover}
                   onDelete={this.handleDelete}
                 />
               )

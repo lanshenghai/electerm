@@ -235,9 +235,9 @@ export const socketMixin = {
         return
       }
       this.setStatus(statusMap.error)
-      // The pane is dead even though the socket never opened. The notice itself
-      // stays hidden while `terminalError` is set - the error alert is already
-      // the message.
+      // The pane is dead even though the socket never opened. The corner marker
+      // (session-status-overlay) shows the ways out; the error alert set above
+      // keeps the message at the top of the pane - opposite ends, no overlap.
       this.setState({ sessionStopped: true })
       return
     }
