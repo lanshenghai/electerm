@@ -27,6 +27,25 @@ describe('command fuzzy matcher', () => {
     assert.ok(scoreCommand('show platform ha-status', 'p s') > 0)
   })
 
+  test('fragments inside hyphenated commands keep consecutive-letter scores', async () => {
+    const { matchCommands, scoreCommand } = await loadMatcher()
+    const history = [
+      'cd -- \'/home/admin\'',
+      'show platform ha-status'
+    ]
+
+    // The hyphen joins "ha" and "status" into one CLI token, so this is a
+    // strong consecutive match rather than two separate mid-word letters.
+    assert.ok(
+      scoreCommand('show platform ha-status', 'ha') >
+        scoreCommand('cd -- \'/home/admin\'', 'ha')
+    )
+    assert.deepEqual(
+      matchCommands(history, 'ha'),
+      ['show platform ha-status', 'cd -- \'/home/admin\'']
+    )
+  })
+
   test('prefix matches outrank every subsequence match', async () => {
     const { matchCommands, scoreCommand } = await loadMatcher()
     // 'zshow' only matches as an ordered subsequence of "sho"

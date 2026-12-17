@@ -4,15 +4,25 @@
  * The query is matched case-insensitively as an ordered subsequence of the
  * command, with spaces ignored: "p s" matches "show platform ha-status"
  * (p -> platform, s -> status). Prefix matches outrank every subsequence
- * match, and within subsequence matches, letters landing on a word start or
- * running consecutively outrank mid-word letters.
+ * match; within subsequence matches, a query starting on a word or CLI-token
+ * boundary (the "ha" in "ha-status") outranks one that only threads through
+ * a command ("ha" inside "'/home/admin'").
  */
 
-// Characters that begin a new word inside a command
-const SEPARATORS = ' -_/.:,;=|'
+// Characters that begin a new word inside a command. Hyphen, underscore and
+// dot join parts of one CLI token (for example "ha-status"), so they are not
+// boundaries; spaces and path separators remain boundaries.
+const SEPARATORS = ' /\\:,'
 
 const isWordStart = (cmd, index) =>
   index === 0 || SEPARATORS.includes(cmd[index - 1])
+
+// A command position where a query fragment starts on a boundary: a word
+// start, or a hyphen opening a CLI token fragment, for example the "ha" in
+// "ha-status". Quotes also open a token ("'/home/admin'"), so a query
+// starting at the first letter inside a quoted path gets the same weight.
+const isBoundaryStart = (cmd, ci) =>
+  isWordStart(cmd, ci) || (ci > 0 && '-"\'`'.includes(cmd[ci - 1]))
 
 const normalizeQuery = query =>
   String(query || '').toLowerCase().replace(/\s+/g, '')
@@ -22,11 +32,15 @@ const normalizeQuery = query =>
  * match.
  *
  * - An exact or prefix match always wins, whatever the query length.
- * - Short queries (1-2 letters once spaces are dropped) only match at word
- *   starts unless they are a prefix, so typing "s" does not surface every
- *   command that happens to contain an "s".
- * - Subsequence matches score word starts (+10) and consecutive letters
- *   (+6), and prefer earlier, tighter, shorter commands.
+ * - Very short queries (one letter once spaces are dropped) only match at
+ *   word starts unless they are a prefix, so typing "s" does not surface every
+ *   command that happens to contain an "s". Two-letter fragments may also
+ *   match the head of a hyphenated token, such as the "ha" in "ha-status".
+ * - A query that appears literally in a command ("ha" in "ha-status") is
+ *   typed verbatim: it outranks scattered subsequence matches ("h"..."a") in
+ *   other commands.
+ * - Otherwise matches score word starts (+10) and prefer earlier, tighter,
+ *   shorter commands.
  */
 export function scoreCommand (command, query) {
   const cmd = String(command || '').toLowerCase()
@@ -36,17 +50,29 @@ export function scoreCommand (command, query) {
   if (cmd === q) return 1000000
   if (cmd.startsWith(q)) return 900000 - cmd.length
 
-  const wordStartOnly = q.length <= 2
+  const wordStartOnly = q.length <= 1
+
+  // A query that appears literally in the command ("ha" in "show platform
+  // ha-status") is typed verbatim, so it outranks scattered subsequence
+  // matches ("h"..."a" in "'/home/admin'") that the greedy scan below would
+  // otherwise align to first-mid-word letters. Very short queries still need
+  // a word or token boundary, so "s" does not surface "ls".
+  const sub = cmd.indexOf(q)
+  if (sub !== -1 && (!wordStartOnly || isBoundaryStart(cmd, sub))) {
+    return 2000 - sub * 0.1 - cmd.length * 0.05
+  }
+
   let score = 0
   let qi = 0
   let prev = -1
   let first = -1
   for (let ci = 0; ci < cmd.length && qi < q.length; ci++) {
     if (cmd[ci] !== q[qi]) continue
-    if (wordStartOnly && !isWordStart(cmd, ci)) continue
+    const boundary = isBoundaryStart(cmd, ci)
+    if (wordStartOnly && !boundary) continue
     if (first === -1) first = ci
-    if (isWordStart(cmd, ci)) score += 10
-    if (ci === prev + 1) score += 6
+    if (boundary) score += 10
+    if (ci === prev + 1) score += 10
     prev = ci
     qi++
   }
