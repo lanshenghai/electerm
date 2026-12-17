@@ -5,6 +5,7 @@
   "main": "app.js",
   "scripts": {
     "app": "node src/build/bin/app",
+    "dev": "node src/build/bin/dev.js",
     "build": "npm run vite-build",
     "start": "node src/build/bin/start.js",
     "clean": "node src/build/bin/clean",
