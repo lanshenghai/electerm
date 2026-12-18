@@ -19,9 +19,10 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 /**
  * A bare object standing in for the terminal component. `buffer` is what the
  * rendered row reads as (`getCurrentInput`); on network gear that row carries
- * the unstripped device prompt.
+ * the unstripped device prompt. `shellIntegration` arms the command tracker,
+ * so the real `shouldUseManualHistory` decides who records history.
  */
-async function fakeTerm ({ buffer = '' } = {}) {
+async function fakeTerm ({ buffer = '', shellIntegration = false } = {}) {
   const { suggestionsMixin } = await loadMixin()
   const state = { bufferReads: 0, opened: [] }
   const term = Object.assign({}, suggestionsMixin, {
@@ -29,7 +30,7 @@ async function fakeTerm ({ buffer = '' } = {}) {
       state.bufferReads++
       return buffer
     },
-    shouldUseManualHistory: () => true,
+    cmdAddon: { hasShellIntegration: () => shellIntegration },
     canShowSuggestions: () => true,
     getCursorPosition: () => ({ left: 1, top: 2, cellHeight: 16 }),
     openSuggestions: (pos, data) => state.opened.push(data),
@@ -164,5 +165,49 @@ describe('suggestions mixin: the trusted typed line', () => {
     term._debouncedOpenSuggestions()
     await sleep(150)
     assert.deepEqual(state.opened, [], 'the bare prompt is not a query')
+  })
+})
+
+describe('suggestions mixin: exit with shell integration active', () => {
+  // With the command tracker active, history normally rides the shell's
+  // 633;E frames. For an exit line that frame rides the shell's FINAL burst:
+  // the session-end teardown disposes the terminal, and xterm parses writes
+  // in a macrotask, so the frame can be discarded before the parser ever runs
+  // and `exit` never reaches history. The keystroke line already proves the
+  // command at Enter, so it is recorded there too; addCmdHistory dedupes when
+  // the frame does arrive (slow teardown, nested shells).
+
+  test('Enter records a typed exit even with shell integration active', async () => {
+    const recorded = captureHistory()
+    const { term } = await fakeTerm({ buffer: 'exit', shellIntegration: true })
+    type(term, 'exit')
+    term.handleInputEvent('\r')
+    assert.deepEqual(recorded, ['exit'])
+    assert.equal(term.isUserTypeExit(), true, 'the session-end latch still arms')
+  })
+
+  test('logout and quit take the same path', async () => {
+    const recorded = captureHistory()
+    const { term } = await fakeTerm({ buffer: 'logout', shellIntegration: true })
+    type(term, 'logout')
+    term.handleInputEvent('\r')
+    assert.deepEqual(recorded, ['logout'])
+  })
+
+  test('other commands stay with the integration recorder', async () => {
+    const recorded = captureHistory()
+    const { term } = await fakeTerm({ buffer: 'ls -la', shellIntegration: true })
+    type(term, 'ls -la')
+    term.handleInputEvent('\r')
+    assert.deepEqual(recorded, [], 'the 633;E frame owns non-exit commands')
+  })
+
+  test('an untrusted line proves nothing, even if it reads as exit', async () => {
+    const recorded = captureHistory()
+    const { term } = await fakeTerm({ buffer: 'exit', shellIntegration: true })
+    type(term, 'ex')
+    term.handleInputEvent('\t')
+    term.handleInputEvent('\r')
+    assert.deepEqual(recorded, [], 'tab completion ends the keystroke proof')
   })
 })

@@ -2,8 +2,12 @@ const { describe, test } = require('node:test')
 const assert = require('node:assert/strict')
 
 // term-suggestions.js pulls in the component ref holder, which touches
-// `window` at module load. Nothing here needs a real DOM.
+// `window` at module load. Nothing here needs a real DOM. An exit line is
+// recorded at Enter even with shell integration active (the 633;E frame
+// rides the final burst; see terminal-typed-input.spec.js), so the store
+// needs a history sink even when the fake defers to the integration.
 globalThis.window = globalThis.window || { store: {} }
+globalThis.window.store.addCmdHistory = globalThis.window.store.addCmdHistory || (() => {})
 
 const loadMixin = () => import('../../client/components/terminal/mixins/term-suggestions.js')
 

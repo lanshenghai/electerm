@@ -195,7 +195,15 @@ export const suggestionsMixin = {
       // fall back to the rendered buffer for those, as before.
       const typedCmd = this.getTypedInput()
       const currentCmd = typedCmd !== null ? typedCmd : this.getCurrentInput()
-      if (currentCmd && currentCmd.trim() && this.shouldUseManualHistory()) {
+      // Exit commands record even with shell integration active: the shell's
+      // 633;E frame for `exit` rides its final output burst, and the
+      // session-end teardown disposes the terminal before xterm's async
+      // parser reaches that frame, so the frame can be discarded unprocessed.
+      // The keystroke line already proves the command here, so record it too;
+      // addCmdHistory dedupes when the frame does arrive (slow teardown).
+      if (currentCmd && currentCmd.trim() && (
+        this.shouldUseManualHistory() || isExitCommandLine(line)
+      )) {
         window.store.addCmdHistory(currentCmd.trim())
       }
       // The submitted line, taken from the keystrokes themselves: the rendered
