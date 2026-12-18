@@ -78,4 +78,207 @@ describe('Terminal Suggestions Dropdown', function () {
     await client.keyboard.press('Enter')
     await expect(suggestionElement).toBeHidden()
   })
+
+  it('should refresh suggestions after Backspace deletes a character', async function () {
+    await delay(1500)
+    await client.evaluate(() => {
+      window.store.addCmdHistory('bs-alpha1')
+      window.store.addCmdHistory('bs-alph2')
+    })
+    const dropdown = client.locator('.terminal-suggestions-wrap').first()
+    const item = cmd => dropdown.locator('.suggestion-item', { hasText: cmd })
+
+    // Terminal-generated escape sequences (DA1 / CPR / focus responses) ride
+    // the input path during startup and mark the typed line untrusted, which
+    // would hide the Backspace bug behind the buffer fallback. Submitting an
+    // empty line resets it to a trusted line, so the query below comes from
+    // the keystrokes - the path network gear sessions live on.
+    await client.keyboard.press('Enter')
+    await delay(300)
+
+    // 'bs-alph2' has no second 'a', so the longer query cannot match it
+    await client.keyboard.type('bs-alpha')
+    await delay(400)
+    await expect(dropdown).toBeVisible()
+    await expect(item('bs-alpha1')).toBeVisible()
+    await expect(item('bs-alph2')).toHaveCount(0)
+
+    // Backspace is intercepted by the shortcut handler and never reaches
+    // term.onData; the typed line used to keep the deleted character, so the
+    // query stayed 'bs-alpha' and 'bs-alph2' never appeared. Deleting the 'a'
+    // makes the query 'bs-alph', which both commands match.
+    await client.keyboard.press('Backspace')
+    await delay(400)
+    await expect(item('bs-alpha1')).toBeVisible()
+    await expect(item('bs-alph2')).toBeVisible()
+
+    // Retyping the deleted char appends to the sliced line: the query is
+    // 'bs-alpha' again and 'bs-alph2' drops out.
+    await client.keyboard.type('a')
+    await delay(400)
+    await expect(item('bs-alpha1')).toBeVisible()
+    await expect(item('bs-alph2')).toHaveCount(0)
+
+    // leave the prompt clean for teardown
+    await client.keyboard.press('Control+c')
+    await expect(dropdown).toBeHidden()
+  })
+
+  it('should hide suggestions with Escape and keep them hidden', async function () {
+    await delay(1500)
+    await client.evaluate(() => {
+      window.store.addCmdHistory('esc-alpha1')
+      window.store.addCmdHistory('esc-alpha2')
+    })
+    const dropdown = client.locator('.terminal-suggestions-wrap').first()
+    const item = cmd => dropdown.locator('.suggestion-item', { hasText: cmd })
+    // Reads the keystroke line through the terminal component instance:
+    // getTypedInput() returns the text while the line is trusted, null once
+    // any pty input has marked it untrusted.
+    const readTypedInput = () => client.evaluate(() => {
+      // xterm.js builds its own DOM inside a React-rendered container, so
+      // the fiber key sits on an ancestor, not on .xterm itself
+      let el = document.querySelector('.xterm')
+      let fk = null
+      while (el && !fk) {
+        fk = Object.keys(el).find(k => k.startsWith('__reactFiber$'))
+        if (!fk) el = el.parentElement
+      }
+      if (!el) return 'no fiber'
+      let fiber = el[fk]
+      while (fiber) {
+        const sn = fiber.stateNode
+        if (sn && typeof sn === 'object' && typeof sn.getTypedInput === 'function') {
+          return sn.getTypedInput()
+        }
+        fiber = fiber.return
+      }
+      return 'no component'
+    })
+    // Enter resets the typed line to trusted (startup escape sequences
+    // otherwise mark it untrusted and the buffer fallback would mask the
+    // reopen)
+    await client.keyboard.press('Enter')
+    await delay(300)
+    await client.keyboard.type('esc-alpha')
+    await delay(400)
+    await expect(dropdown).toBeVisible()
+    // Esc closes the list and must not reach the pty: a forwarded '\x1b'
+    // marks the typed line untrusted and re-triggers the debounced open,
+    // which pops the list back up ~80ms later wherever the shell keeps the
+    // rendered line on ESC (bash/zsh/network gear). The e2e shell
+    // (PowerShell/PSReadLine) erases the input line on ESC, so the reopen
+    // is masked here and the hidden assertion alone cannot fail pre-fix -
+    // the typed-line check can: only a swallowed Esc leaves it trusted.
+    await client.keyboard.press('Escape')
+    await delay(500)
+    await expect(dropdown).toBeHidden()
+    expect(await readTypedInput()).toBe('esc-alpha')
+    // The line itself survives the Esc: '1' completes 'esc-alpha1', which
+    // matches the history again
+    await client.keyboard.type('1')
+    await delay(400)
+    await expect(item('esc-alpha1')).toBeVisible()
+    // ---- the pending-debounce race: a keystroke schedules the 80ms open
+    // and Esc lands before it fires; the close must cancel the pending open
+    // instead of letting it resurrect the list
+    await client.keyboard.press('Control+c')
+    await delay(300)
+    await client.keyboard.type('esc-alph')
+    await delay(400)
+    await expect(dropdown).toBeVisible()
+    await client.keyboard.type('a')
+    await client.keyboard.press('Escape')
+    await delay(500)
+    await expect(dropdown).toBeHidden()
+    expect(await readTypedInput()).toBe('esc-alpha')
+    // leave the prompt clean for teardown
+    await client.keyboard.press('Control+c')
+    await expect(dropdown).toBeHidden()
+  })
+
+  it('should run the typed line on Enter when nothing is selected', async function () {
+    await delay(1500)
+    await client.evaluate(() => {
+      window.store.addCmdHistory('echo qq1')
+      window.store.addCmdHistory('echo qq2')
+      window.store.addCmdHistory('echo zz1')
+      window.store.addCmdHistory('echo zz2')
+    })
+    const dropdown = client.locator('.terminal-suggestions-wrap').first()
+    // Reads every buffer line through the terminal component instance:
+    // what the shell actually ran shows up as its own output line.
+    const readBufferLines = () => client.evaluate(() => {
+      // xterm.js builds its own DOM inside a React-rendered container, so
+      // the fiber key sits on an ancestor, not on .xterm itself
+      let el = document.querySelector('.xterm')
+      let fk = null
+      while (el && !fk) {
+        fk = Object.keys(el).find(k => k.startsWith('__reactFiber$'))
+        if (!fk) el = el.parentElement
+      }
+      if (!el) return null
+      let fiber = el[fk]
+      while (fiber) {
+        const sn = fiber.stateNode
+        if (sn && typeof sn === 'object' && typeof sn.getTypedInput === 'function') {
+          const buffer = sn.term.buffer.active
+          const lines = []
+          const start = Math.max(0, buffer.length - 300)
+          for (let i = start; i < buffer.length; i++) {
+            lines.push(buffer.getLine(i).translateToString(true))
+          }
+          return lines
+        }
+        fiber = fiber.return
+      }
+      return null
+    })
+    // Enter resets the typed line to trusted (startup escape sequences
+    // otherwise mark it untrusted and the buffer fallback takes over)
+    await client.keyboard.press('Enter')
+    await delay(300)
+    // ---- Phase 1: the list is open with only the default highlight - no
+    // arrow, no hover. Enter must run the typed line as it is, not replace
+    // it with the highlighted suggestion ('echo qq1' would print 'qq1').
+    await client.keyboard.type('echo qq')
+    await delay(400)
+    await expect(dropdown).toBeVisible()
+    await expect(dropdown.locator('.suggestion-item', { hasText: 'echo qq1' })).toBeVisible()
+    await client.keyboard.press('Enter')
+    await delay(600)
+    await expect(dropdown).toBeHidden()
+    let lines = await readBufferLines()
+    expect(lines.some(line => line === 'qq')).toBe(true)
+    // keep the history clean for a re-run: the executed line would
+    // otherwise match its own query as an exact hit next time
+    await client.evaluate(() => window.store.deleteCmdHistory('echo qq'))
+    // ---- Phase 2: an explicit selection still accepts - ArrowDown moves
+    // the highlight off the first row and Enter completes to it
+    await client.keyboard.type('echo zz')
+    await delay(400)
+    await expect(dropdown).toBeVisible()
+    await client.keyboard.press('ArrowDown')
+    await client.keyboard.press('Enter')
+    await delay(600)
+    await expect(dropdown).toBeHidden()
+    lines = await readBufferLines()
+    expect(lines.some(line => /echo zz[12]$/.test(line))).toBe(true)
+    // ---- Phase 3: pointing at a row with the mouse is an explicit
+    // selection too - hover moves the highlight and Enter accepts it
+    await client.keyboard.press('Control+c')
+    await delay(300)
+    await client.keyboard.type('echo qq')
+    await delay(400)
+    await expect(dropdown).toBeVisible()
+    await dropdown.locator('.suggestion-item', { hasText: 'echo qq2' }).hover()
+    await client.keyboard.press('Enter')
+    await delay(600)
+    await expect(dropdown).toBeHidden()
+    lines = await readBufferLines()
+    expect(lines.some(line => /echo qq[12]$/.test(line))).toBe(true)
+    // leave the prompt clean for teardown
+    await client.keyboard.press('Control+c')
+    await expect(dropdown).toBeHidden()
+  })
 })

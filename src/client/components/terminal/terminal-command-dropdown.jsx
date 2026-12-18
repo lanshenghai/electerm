@@ -23,7 +23,10 @@ export default class TerminalCmdSuggestions extends Component {
     cmd: '',
     passwordMode: false,
     // Keyboard-highlighted row (0 = first visible item)
-    selectIndex: 0
+    selectIndex: 0,
+    // Whether the highlight was explicitly moved (arrow keys or pointer)
+    // since the list opened; a default highlight must not swallow Enter
+    navigated: false
   }
 
   componentDidMount () {
@@ -174,7 +177,10 @@ export default class TerminalCmdSuggestions extends Component {
       // A new query re-ranks the list, so the keyboard highlight starts at
       // the first item again; a refresh that only repositions (late echo,
       // resize) keeps the current selection.
-      selectIndex: cmd === prev.cmd ? prev.selectIndex : 0
+      selectIndex: cmd === prev.cmd ? prev.selectIndex : 0,
+      // ...and with it the explicit-selection proof: a fresh list carries
+      // only a default highlight, which Enter must not act on.
+      navigated: cmd === prev.cmd ? prev.navigated : false
     }))
   }
 
@@ -235,7 +241,8 @@ export default class TerminalCmdSuggestions extends Component {
       showSuggestions: false,
       aiSuggestions: [],
       passwordMode: false,
-      selectIndex: 0
+      selectIndex: 0,
+      navigated: false
     })
   }
 
@@ -252,7 +259,21 @@ export default class TerminalCmdSuggestions extends Component {
     // them from it.
     if (event.isComposing) return
     if (event.key === 'Escape') {
-      this.closeSuggestions()
+      // Swallow the key: xterm would otherwise forward `\x1b` to the pty,
+      // and the echoed input event marks the typed line untrusted and
+      // re-triggers the debounced open - on bash/zsh/network gear the
+      // rendered line still carries the text, so the list pops back up
+      // ~80ms after Esc. Route through the terminal's own close so an
+      // open still pending on the debounce is cancelled as well.
+      event.preventDefault()
+      event.stopPropagation()
+      const { activeTabId } = window.store
+      const terminal = refs.get('term-' + activeTabId)
+      if (terminal?.closeSuggestions) {
+        terminal.closeSuggestions()
+      } else {
+        this.closeSuggestions()
+      }
       return
     }
     const passwordMode = this.state.passwordMode
@@ -272,7 +293,9 @@ export default class TerminalCmdSuggestions extends Component {
       this.setState({
         selectIndex: event.key === 'ArrowDown'
           ? Math.min(this.state.selectIndex + 1, max)
-          : Math.max(this.state.selectIndex - 1, 0)
+          : Math.max(this.state.selectIndex - 1, 0),
+        // Moving the highlight is an explicit selection: Enter will act on it
+        navigated: true
       })
       return
     }
@@ -280,6 +303,12 @@ export default class TerminalCmdSuggestions extends Component {
       const item = suggestions[Math.min(this.state.selectIndex, suggestions.length - 1)]
       if (!item) return
       if (!passwordMode) {
+        // Nothing was explicitly selected - no arrows, no hover - so the
+        // highlight is just the default first row. Enter belongs to the
+        // shell: run the typed line as it is. Accepting the suggestion is
+        // what arrow-then-Enter (or a click) is for. The dropdown closes
+        // through the normal '\r' path in the suggestions mixin.
+        if (!this.state.navigated) return
         const terminal = refs.get('term-' + window.store.activeTabId)
         // Prefer the keystroke line when it proves itself: on network gear
         // the rendered row carries an unstripped device prompt (`<HOST>exit`),
@@ -308,8 +337,9 @@ export default class TerminalCmdSuggestions extends Component {
 
   handleHover = (index) => {
     // Keep the keyboard highlight on whatever the pointer is over, so
-    // Enter always acts on the item the user is looking at.
-    this.setState({ selectIndex: index })
+    // Enter always acts on the item the user is looking at. Pointing at
+    // a row counts as an explicit selection, same as the arrow keys.
+    this.setState({ selectIndex: index, navigated: true })
   }
 
   scrollSelectedIntoView = () => {

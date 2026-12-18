@@ -5,9 +5,11 @@ import {
 } from './terminal-key-combo.js'
 import { backspaceSequence, shiftEnterSequence } from '../../common/terminal-key-sequences.js'
 import { getShortcutValue, shortcutDefinitions } from './shortcut-utils.js'
+// From platform.js, not constants.js: constants imports PNG assets at the top
+// level, which makes this module unloadable in plain Node (unit tests).
 import {
   isMacJs
-} from '../../common/constants'
+} from '../../common/platform.js'
 import keyControlPressed from '../../common/key-control-pressed.js'
 
 // keys this handler sends itself never reach the terminal's onData, so pass
@@ -187,6 +189,11 @@ export function shortcutExtend (Cls) {
       const char = backspaceSequence(this.props.config.backspaceMode, shiftKey)
       this.socket.send(char)
       recordInput(this, char)
+      // Returning false below drops the event: xterm never emits onData for
+      // it, so the suggestions pipeline would keep the deleted character in
+      // the typed line and every later query would match stale text. Feed
+      // the char through that pipeline here instead.
+      this.onInterceptedInput?.(char)
       this.term.scrollToBottom()
       return false
     } else if (

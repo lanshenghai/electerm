@@ -63,6 +63,10 @@ export const suggestionsMixin = {
 
   closeSuggestions () {
     if (this.props.tab.id !== this.props.activeTabId) return
+    // A debounced open may still be pending (a late keystroke or an echo
+    // refresh scheduled it); cancel it, or it fires after this close and
+    // re-opens the list.
+    this._openSuggestionsDebounced?.cancel()
     refsStatic
       .get('terminal-suggestions')
       ?.closeSuggestions()
@@ -217,6 +221,28 @@ export const suggestionsMixin = {
       return
     }
     this.typedLine = applyTypedInput(line, d)
+  },
+
+  /**
+   * Characters the shortcut handler sends itself (currently Backspace): it
+   * returns false from the custom key event handler, so xterm drops the event
+   * and onData never sees it. Feed them through the same pipeline as an
+   * ordinary keystroke - typed line tracking plus the debounced suggestion
+   * refresh - or the composed line keeps the deleted character and every
+   * later query matches stale text. The handler already records these chars
+   * for quick command recording, so this must not record again.
+   * @param {string} d
+   */
+  onInterceptedInput (d) {
+    if (!d || this.sendingBatchInput) return
+    this.handleInputEvent(d)
+    const suggestions = refsStatic.get('terminal-suggestions')
+    if (suggestions?.state?.passwordMode) return
+    if (this.canShowSuggestions()) {
+      this._debouncedOpenSuggestions()
+    } else {
+      this.closeSuggestions()
+    }
   },
 
   onData (d) {
