@@ -24,6 +24,11 @@
     cursor pointer
   &.item-dragover-top
     border 2px solid var(--primary)
+  // ctrl/shift-click multi-selection for the right-click batch delete.
+  // Same specificity as the hover/selected background above but declared
+  // later, so a selected row keeps its highlight while hovered.
+  &.multi-selected
+    background var(--main-lighter)
 .tree-item-title
   flex-grow 1
   display flex

@@ -29,7 +29,8 @@ function areEqual (prevProps, nextProps) {
     prevProps.itemIcon === nextProps.itemIcon &&
     prevProps.itemDescription === nextProps.itemDescription &&
     prevProps.itemLabel === nextProps.itemLabel &&
-    prevProps.itemPath === nextProps.itemPath
+    prevProps.itemPath === nextProps.itemPath &&
+    Boolean(prevProps.multiSelected) === Boolean(nextProps.multiSelected)
 }
 
 function TreeListItem (props) {
@@ -66,7 +67,9 @@ function TreeListItem (props) {
     {
       selected: selectedItemId === item.id,
       // the keyboard cursor: the row the arrow keys are on, enter acts on it
-      'kb-selected': props.rowSelected
+      'kb-selected': props.rowSelected,
+      // ctrl/shift-click multi-selection awaiting the batch delete
+      'multi-selected': props.multiSelected
     },
     'tree-item',
     {

@@ -113,11 +113,16 @@ export default function TreeItemOp (props) {
     )
   }
 
-  if (!isGroup && !staticList && item.id) {
+  if (!isGroup && item.id) {
+    // Plain e('duplicate') reads "复制" in zh, the same tooltip the info-copy
+    // dropdown above carries, so the two are indistinguishable; naming the
+    // object makes the label unique in every locale.
+    const duplicateTitle = `${e('duplicate')} ${e('bookmarks')}`
     buttons.push(
       <CopyOutlined
         key='duplicate-tree'
-        title={e('duplicate')}
+        title={duplicateTitle}
+        aria-label={duplicateTitle}
         onClick={handleDuplicateItem}
       />
     )

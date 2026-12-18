@@ -4,7 +4,8 @@
 
 import React from 'react'
 import { Component } from 'manate/react/class-components'
-import { LoadingOutlined } from '@ant-design/icons'
+import { LoadingOutlined, DeleteOutlined } from '@ant-design/icons'
+import { Dropdown } from 'antd'
 import { uniq, filter, pick } from 'lodash-es'
 import {
   maxBookmarkGroupTitleLength,
@@ -21,6 +22,7 @@ import findBookmarkGroupId from '../../common/find-bookmark-group-id'
 import getInitItem from '../../common/init-setting-item'
 import uid from '../../common/uid'
 import { action } from 'manate'
+import Modal from '../common/modal'
 import './tree-list.styl'
 import TreeListRow from './tree-list-row'
 import TreeListEditorOverlay from './tree-list-editor-overlay.jsx'
@@ -34,6 +36,8 @@ import {
   treeIndentPx,
   treeRowHeight
 } from './tree-list-layout'
+
+const e = window.translate
 
 export default class ItemListTree extends Component {
   constructor (props) {
@@ -70,6 +74,7 @@ export default class ItemListTree extends Component {
 
   componentWillUnmount () {
     clearTimeout(this.timer)
+    this.detachCtxMenuListeners()
   }
 
   scrollTreeToTop = () => {
@@ -462,11 +467,208 @@ export default class ItemListTree extends Component {
     this.closeNewGroupForm()
   }
 
+  // --- Ctrl/Cmd/Shift+click multi-selection and right-click batch delete ---
+  // Same contract as the quick commands settings list
+  // (quick-commands-list.jsx): modifier clicks accumulate row ids in
+  // multiSelectIds with the last one as the shift anchor; right-clicking a
+  // row opens a small menu whose single action deletes the whole selection
+  // after confirmation. The state is lazy: the three keys only appear once
+  // something selects.
+
+  clearMultiSelect = () => {
+    this.setState({
+      multiSelectIds: [],
+      multiSelectAnchor: null
+    })
+  }
+
+  // Non-group rows currently visible in the tree, in visual order. Shift
+  // ranges are computed over this list, so filtering or a collapsed group
+  // can never select a hidden row.
+  visibleBookmarkIds = () => {
+    return this.getVisibleTreeData().rows
+      .filter(row => !row.isGroup)
+      .map(row => row.item.id)
+  }
+
+  // Returns true when the click was consumed as a multi-selection action
+  handleMultiSelectKey = (ev, id) => {
+    const { multiSelectAnchor } = this.state
+    if (ev.ctrlKey || ev.metaKey) {
+      this.setState(({ multiSelectIds = [] }) => ({
+        multiSelectIds: multiSelectIds.includes(id)
+          ? multiSelectIds.filter(d => d !== id)
+          : [...multiSelectIds, id],
+        multiSelectAnchor: id
+      }))
+      return true
+    }
+    if (ev.shiftKey) {
+      const visible = this.visibleBookmarkIds()
+      const start = visible.indexOf(multiSelectAnchor)
+      const end = visible.indexOf(id)
+      this.setState({
+        multiSelectIds: start === -1 || end === -1
+          ? [id]
+          : visible.slice(Math.min(start, end), Math.max(start, end) + 1)
+      })
+      return true
+    }
+    return false
+  }
+
+  handleTreeContextMenu = (ev) => {
+    const item = findParentBySel(ev.target, '.tree-item')
+    // Groups and empty space keep the browser's default menu; only
+    // bookmark rows open the batch delete menu
+    if (!item || item.getAttribute('data-is-group') === 'true') {
+      return
+    }
+    ev.preventDefault()
+    ev.stopPropagation()
+    const id = item.getAttribute('data-item-id')
+    const { multiSelectIds = [] } = this.state
+    this.setState({
+      // Right-clicking outside the selection narrows it to the clicked row;
+      // right-clicking inside it acts on the whole selection
+      multiSelectIds: multiSelectIds.includes(id)
+        ? multiSelectIds
+        : [id],
+      multiSelectAnchor: id,
+      ctxMenu: { x: ev.clientX, y: ev.clientY }
+    }, this.attachCtxMenuListeners)
+  }
+
+  closeCtxMenu = () => {
+    if (!this.state.ctxMenu) {
+      return
+    }
+    this.detachCtxMenuListeners()
+    this.setState({ ctxMenu: null })
+  }
+
+  handleCtxOutsideClick = (ev) => {
+    // The menu popup lives in a portal on document.body: a click on it
+    // must not close the menu before the item handler runs
+    if (ev.target?.closest?.('.ant-dropdown')) {
+      return
+    }
+    this.closeCtxMenu()
+  }
+
+  handleCtxEscape = (ev) => {
+    if (ev.key === 'Escape') {
+      this.closeCtxMenu()
+    }
+  }
+
+  // Capture phase so scrolling inside the list (which never bubbles) still
+  // closes the menu; removal needs the same `true` flag.
+  attachCtxMenuListeners = () => {
+    document.addEventListener('click', this.handleCtxOutsideClick, true)
+    document.addEventListener('keydown', this.handleCtxEscape, true)
+    document.addEventListener('scroll', this.closeCtxMenu, true)
+  }
+
+  detachCtxMenuListeners = () => {
+    document.removeEventListener('click', this.handleCtxOutsideClick, true)
+    document.removeEventListener('keydown', this.handleCtxEscape, true)
+    document.removeEventListener('scroll', this.closeCtxMenu, true)
+  }
+
+  getCtxMenuItems = () => {
+    const { multiSelectIds = [] } = this.state
+    const n = multiSelectIds.length
+    return [
+      {
+        key: 'del',
+        icon: <DeleteOutlined />,
+        danger: true,
+        label: n > 1 ? `${e('del')} (${n})` : e('del')
+      }
+    ]
+  }
+
+  handleCtxMenuClick = ({ key }) => {
+    if (key !== 'del') {
+      return
+    }
+    const { multiSelectIds = [] } = this.state
+    if (!multiSelectIds.length) {
+      return
+    }
+    // Close first: the menu's escape listener must not fight the modal's
+    // own escape handling while the confirmation is open
+    this.closeCtxMenu()
+    const ids = [...multiSelectIds]
+    const { type } = this.props
+    Modal.confirm({
+      title: `${e('del')}?`,
+      okText: e('del'),
+      cancelText: e('cancel'),
+      onOk: () => {
+        const { store } = window
+        const items = store.getItems(type) || []
+        ids.forEach(id => {
+          const item = items.find(d => d.id === id)
+          if (item) {
+            store.onDelItem(item, type)
+          }
+        })
+        store.delItems(ids, type)
+        this.clearMultiSelect()
+      }
+    })
+  }
+
+  renderCtxMenu = () => {
+    const { ctxMenu } = this.state
+    if (!ctxMenu) {
+      return null
+    }
+    return (
+      // Keyed by position: right-clicking a second row remounts the popup,
+      // so it repositions instead of staying at the old coordinates
+      <div
+        key={ctxMenu.x + ':' + ctxMenu.y}
+        className='tree-ctx-menu'
+        style={{
+          position: 'fixed',
+          left: ctxMenu.x,
+          top: ctxMenu.y,
+          zIndex: 9999
+        }}
+      >
+        <Dropdown
+          menu={{
+            items: this.getCtxMenuItems(),
+            onClick: this.handleCtxMenuClick
+          }}
+          open
+          placement='bottomLeft'
+        >
+          <div style={{ width: 1, height: 1 }} />
+        </Dropdown>
+      </div>
+    )
+  }
+
   onSelect = (
     e
   ) => {
     const id = e.currentTarget.getAttribute('data-item-id')
     const isGroup = e.currentTarget.getAttribute('data-is-group') === 'true'
+    // Ctrl/Cmd+click toggles a row in and out of the selection and Shift
+    // extends it from the anchor; neither opens a session. Group rows never
+    // join the selection (deleting one would move its children instead of
+    // dropping them), so clicking one - modifier or not - leaves the
+    // selection alone and keeps the group's own expand/toggle behavior.
+    if (!isGroup) {
+      if (this.handleMultiSelectKey(e, id)) {
+        return
+      }
+      this.clearMultiSelect()
+    }
     // let the arrow keys carry on from the row that was just clicked
     this.setState({
       selectedRowKey: getRowKey(id, isGroup)
@@ -808,7 +1010,13 @@ export default class ItemListTree extends Component {
       newbookmark,
       categoryId
     )
-    this.props.onClickItem(newbookmark)
+    // The sidebar list's onClickItem opens the bookmark as a session (it
+    // only marks the item when doubleClickToOpenBookmark is on). A copy is
+    // made to organize or edit, not to launch, so only the settings list
+    // hands it over for selection.
+    if (!this.props.staticList) {
+      this.props.onClickItem(newbookmark)
+    }
   }
 
   updateBookmarkGroups = (bookmark, categoryId) => {
@@ -848,6 +1056,7 @@ export default class ItemListTree extends Component {
   renderVirtualRow = (row, editor) => {
     const { keyword } = this.state
     const { expandedKeys } = this.props
+    const { multiSelectIds = [] } = this.state
     return (
       <TreeListRow
         row={row}
@@ -855,6 +1064,7 @@ export default class ItemListTree extends Component {
         expanded={Boolean(keyword) || expandedKeys.includes(row.item.id)}
         activeItemId={this.props.activeItemId}
         selectedRowKey={this.state.selectedRowKey}
+        multiSelected={!row.isGroup && multiSelectIds.includes(row.item.id)}
         staticList={this.props.staticList}
         leftSidePanelWidth={this.props.leftSidePanelWidth}
         {...pick(
@@ -1035,10 +1245,12 @@ export default class ItemListTree extends Component {
           tabIndex={0}
           onKeyDown={this.handleListKeyDown}
           onDoubleClick={this.handleDoubleClick}
+          onContextMenu={this.handleTreeContextMenu}
         >
           {this.renderVirtualTreeContent(rows, editor)}
           {this.renderEditorOverlay(editor)}
         </div>
+        {this.renderCtxMenu()}
       </div>
     )
   }

@@ -48,6 +48,64 @@ describe('bookmark groups', function () {
     }
   })
 
+  it('duplicates a bookmark from the sidebar row without opening it', async function () {
+    const app = await electron.launch(appOptions)
+    try {
+      const page = await app.firstWindow()
+      await page.waitForFunction(() => window.watchbookmarks && !window.store.initLoadingData)
+      await page.evaluate(() => {
+        const store = window.store
+        store.setItems('bookmarks', [{ id: 'local-test', title: 'Local', type: 'local' }])
+        store.setItems('bookmarkGroups', [
+          { id: 'default', title: 'Default', bookmarkIds: [] },
+          { id: 'test-group', title: 'Test group', bookmarkIds: ['local-test'] }
+        ])
+        // bookmark rows render only under an expanded category; only the
+        // default group starts expanded
+        store.expandBookmarks()
+        store.pinned = true
+        store.setOpenedSideBar('bookmarks')
+      })
+
+      const row = page.locator('.sidebar-panel-bookmarks .tree-list-row')
+        .filter({ has: page.locator('[data-item-id="local-test"]') })
+      await row.hover()
+      // duplicate used to live on the settings tab only (the button was
+      // gated off `staticList`); the sidebar row has to offer it too
+      const duplicate = row.locator('.tree-item-op-wrap .anticon-copy')
+      await expect(duplicate).toBeVisible()
+      // The info-copy dropdown is titled plain "复制"/"copy" and zh titled the
+      // duplicate button the same, so the duplicate was unfindable; its label
+      // has to name what it duplicates
+      const expectedTitle = await page.evaluate(() =>
+        window.translate('duplicate') + ' ' + window.translate('bookmarks')
+      )
+      expect(await duplicate.getAttribute('title')).equal(expectedTitle)
+
+      // doubleClickToOpenBookmark is off by default, so the sidebar's
+      // onClickItem opens the session: duplicating must not go through it
+      const tabsBefore = await page.evaluate(() => window.store.tabs.length)
+      await duplicate.click()
+      await delay(500)
+
+      const after = await page.evaluate(() => {
+        const store = window.store
+        const bookmark = store.bookmarks.find(b => b.id !== 'local-test')
+        const group = store.getBookmarkGroupsTotal().find(g => g.id === 'test-group')
+        return {
+          title: bookmark && bookmark.title,
+          inSameGroup: Boolean(group && bookmark && group.bookmarkIds.includes(bookmark.id)),
+          tabs: store.tabs.length
+        }
+      })
+      expect(after.title).equal('Local(1)')
+      expect(after.inSameGroup).equal(true)
+      expect(after.tabs).equal(tabsBefore)
+    } finally {
+      await app.close()
+    }
+  })
+
   it('all buttons open proper bookmark tab', async function () {
     const electronApp = await electron.launch(appOptions)
     const client = await electronApp.firstWindow()
