@@ -56,3 +56,49 @@ describe('group quick commands by label', () => {
     assert.equal(hasLabels([qm('a'), qm('b', ['x'])]), true)
   })
 })
+
+describe('quick command label maintenance', () => {
+  test('mergeLabels unions, dedupes and trims', async () => {
+    const { mergeLabels } = await load()
+    assert.deepEqual(mergeLabels(['a'], ['b']), ['a', 'b'])
+    assert.deepEqual(mergeLabels(['a', 'b'], ['b', 'c']), ['a', 'b', 'c'])
+    assert.deepEqual(mergeLabels(['a', 'a', ''], [' b ', null]), ['a', 'b'])
+    assert.deepEqual(mergeLabels(undefined, ['x']), ['x'])
+    assert.deepEqual(mergeLabels(['x'], []), ['x'])
+  })
+
+  test('withoutLabels drops exactly the named labels', async () => {
+    const { withoutLabels } = await load()
+    assert.deepEqual(withoutLabels(['a', 'b'], ['b']), ['a'])
+    assert.deepEqual(withoutLabels(['a', 'b'], ['c']), ['a', 'b'])
+    assert.deepEqual(withoutLabels(['a', 'a'], ['a']), [])
+    assert.deepEqual(withoutLabels(undefined, ['a']), [])
+  })
+
+  test('renameLabelInLabels replaces, merges onto an existing label, no-ops when absent', async () => {
+    const { renameLabelInLabels } = await load()
+    assert.deepEqual(renameLabelInLabels(['x', 'y'], 'x', 'z'), ['y', 'z'])
+    // renaming onto a label the command already has merges the two
+    assert.deepEqual(renameLabelInLabels(['x', 'y'], 'x', 'y'), ['y'])
+    assert.deepEqual(renameLabelInLabels(['y'], 'x', 'z'), ['y'])
+    // old === new normalizes instead of duplicating
+    assert.deepEqual(renameLabelInLabels(['x', 'x'], 'x', 'x'), ['x'])
+    assert.deepEqual(renameLabelInLabels(['x'], 'x', ' z '), ['z'])
+    // an empty new name removes the label
+    assert.deepEqual(renameLabelInLabels(['x'], 'x', ''), [])
+  })
+
+  test('countLabels counts each label once per quick command, sorted', async () => {
+    const { countLabels } = await load()
+    assert.deepEqual(
+      countLabels([qm('a', ['x']), qm('b', ['x']), qm('c', ['x', 'y'])]),
+      [{ label: 'x', count: 3 }, { label: 'y', count: 1 }]
+    )
+    assert.deepEqual(countLabels([qm('d', ['x', 'x'])]), [{ label: 'x', count: 1 }])
+    assert.deepEqual(countLabels([qm('e', []), qm('f')]), [])
+    assert.deepEqual(
+      countLabels([qm('1', ['vlan10']), qm('2', ['vlan9'])]).map(c => c.label),
+      ['vlan9', 'vlan10']
+    )
+  })
+})

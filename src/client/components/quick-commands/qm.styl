@@ -78,6 +78,9 @@
 
 .item-list-unit.dragover
   border: 1px dashed var(--primary)
+// rows picked up by ctrl/shift click for the right-click batch delete
+.item-list-unit.multi-selected
+  background var(--main-lighter)
 .qm-item-dragover
   border-left 2px solid var(--primary)
 .qm-field-dragging
@@ -123,6 +126,47 @@
   .qm-list-label-select
     flex 1
     min-width 0
+// batch management in the settings list: the toolbar turns into a bar with
+// select all, the selection count, a label input, add / remove labels,
+// delete and cancel. Wraps on a narrow panel instead of overflowing.
+.qm-batch-bar
+  display flex
+  align-items center
+  gap 6px
+  flex-wrap wrap
+  .qm-batch-count
+    font-size 12px
+    opacity 0.75
+    white-space nowrap
+  .qm-batch-label-select
+    flex 1
+    min-width 100px
+// the checkbox in a list row and in a label group heading
+.qm-item-check
+  display inline-flex
+  align-items center
+.qm-label-group-check
+  display inline-flex
+  align-items center
+  flex none
+// label manager modal: one row per label - name, usage count, rename, delete
+.qm-label-manager
+  max-height 50vh
+  overflow-y auto
+  .qm-label-manager-row
+    display flex
+    align-items center
+    gap 6px
+    padding 4px 0
+    .qm-label-manager-name
+      flex 1
+      min-width 0
+    .qm-label-manager-count
+      font-size 12px
+      opacity 0.6
+    .qm-label-manager-input
+      flex 1
+      min-width 0
 @media (prefers-reduced-motion: reduce)
   .qm-label-head .qm-label-caret
     transition none

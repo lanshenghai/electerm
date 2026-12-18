@@ -4,8 +4,16 @@
 
 import ListItemActions from '../common/list-item-actions'
 import List from '../setting-panel/list'
-import { PlusOutlined, CopyOutlined, TagsOutlined } from '@ant-design/icons'
-import { Select, Button } from 'antd'
+import {
+  PlusOutlined,
+  CopyOutlined,
+  TagsOutlined,
+  CheckSquareOutlined,
+  EditOutlined,
+  MinusOutlined,
+  DeleteOutlined
+} from '@ant-design/icons'
+import { Select, Button, Checkbox, Popconfirm, Dropdown } from 'antd'
 import classnames from 'classnames'
 import highlight from '../common/highlight'
 import QmTransport from './quick-command-transport'
@@ -14,7 +22,9 @@ import { isDropAfterHalf, setDropIndicator, clearDropIndicator } from '../../com
 import copy from 'json-deep-copy'
 import uid from '../../common/uid'
 import QmLabelGroup from './qm-label-group'
-import { groupByLabel, hasLabels } from '../../common/quick-command-groups'
+import QmLabelManager from './qm-label-manager'
+import Modal from '../common/modal'
+import { groupByLabel, hasLabels, countLabels } from '../../common/quick-command-groups'
 
 const { Option } = Select
 const e = window.translate
@@ -103,16 +113,376 @@ export default class QuickCommandsList extends List {
     )
   }
 
+  // ---- batch management ------------------------------------------------
+  // Manage mode turns the list into a picker: every row gets a checkbox,
+  // the toolbar becomes a batch bar (select all / add labels / remove
+  // labels / delete / cancel), and label group headings offer select-all
+  // within the group. Selection survives filter changes, so a selection
+  // made under one search still applies after the keyword is cleared.
+
+  handleEnterManageMode = () => {
+    // the checkbox selection and the modifier-click selection are separate
+    // modes: entering manage mode drops any modifier-click selection
+    this.setState({
+      manageMode: true,
+      multiSelectIds: [],
+      multiSelectAnchor: null
+    })
+  }
+
+  handleExitManageMode = () => {
+    this.setState({
+      manageMode: false,
+      selectedIds: [],
+      batchLabels: []
+    })
+  }
+
+  toggleSelect = item => {
+    if (!item.id) {
+      return
+    }
+    this.setState(({ selectedIds = [] }) => ({
+      selectedIds: selectedIds.includes(item.id)
+        ? selectedIds.filter(id => id !== item.id)
+        : [...selectedIds, item.id]
+    }))
+  }
+
+  // in manage mode a row click toggles selection; the unsaved new-item row
+  // keeps its default click, there is nothing to select in it
+  handleManageRowClick = item => {
+    if (!item.id) {
+      this.onClickItem(item)
+      return
+    }
+    this.toggleSelect(item)
+  }
+
+  // the ids a batch action applies to: everything visible, the whole list,
+  // or one label group
+  toggleSelectIds = ids => {
+    if (!ids.length) {
+      return
+    }
+    this.setState(({ selectedIds = [] }) => {
+      const allSelected = ids.every(id => selectedIds.includes(id))
+      return {
+        selectedIds: allSelected
+          ? selectedIds.filter(id => !ids.includes(id))
+          : [...new Set([...selectedIds, ...ids])]
+      }
+    })
+  }
+
+  visibleIds = () => {
+    return this.filter(this.props.list || []).filter(item => item.id).map(item => item.id)
+  }
+
+  handleBatchLabels = v => {
+    this.setState({ batchLabels: v })
+  }
+
+  handleBatchAddLabels = () => {
+    const { selectedIds = [], batchLabels = [] } = this.state
+    window.store.addQmLabels(selectedIds, batchLabels)
+  }
+
+  handleBatchRemoveLabels = () => {
+    const { selectedIds = [], batchLabels = [] } = this.state
+    window.store.removeQmLabels(selectedIds, batchLabels)
+  }
+
+  handleBatchDel = () => {
+    const { selectedIds = [] } = this.state
+    window.store.delQuickCommandItems(selectedIds)
+    this.handleExitManageMode()
+  }
+
+  // ---- multi selection and the right-click delete menu ------------------
+  // Ctrl/Cmd+click toggles a row in and out of the selection, Shift+click
+  // takes the visible range from the anchor row (the last ctrl-clicked or
+  // right-clicked one) to the clicked row, and a plain click keeps its edit
+  // behavior and drops the selection. This selection is independent of the
+  // checkbox manage mode, which clears it when entered.
+
+  clearMultiSelect = () => {
+    this.setState({
+      multiSelectIds: [],
+      multiSelectAnchor: null
+    })
+  }
+
+  handleRowClick = (ev, item) => {
+    const { id } = item
+    if (!id) {
+      // the unsaved new-item row: nothing to select, keep the edit behavior
+      this.clearMultiSelect()
+      this.onClickItem(item)
+      return
+    }
+    if (ev.ctrlKey || ev.metaKey) {
+      this.setState(({ multiSelectIds = [] }) => ({
+        multiSelectIds: multiSelectIds.includes(id)
+          ? multiSelectIds.filter(i => i !== id)
+          : [...multiSelectIds, id],
+        multiSelectAnchor: id
+      }))
+      return
+    }
+    if (ev.shiftKey) {
+      const { multiSelectAnchor = null } = this.state
+      const visible = this.visibleIds()
+      const start = visible.indexOf(multiSelectAnchor)
+      const end = visible.indexOf(id)
+      this.setState({
+        // an anchor filtered out of view collapses the range to the row
+        multiSelectIds: start === -1 || end === -1
+          ? [id]
+          : visible.slice(Math.min(start, end), Math.max(start, end) + 1)
+      })
+      return
+    }
+    this.clearMultiSelect()
+    this.onClickItem(item)
+  }
+
+  openCtxMenu = (item, ev) => {
+    ev.preventDefault()
+    ev.stopPropagation()
+    const { id } = item
+    if (!id) {
+      // the unsaved new-item row has nothing to delete
+      return
+    }
+    const { multiSelectIds = [] } = this.state
+    this.setState({
+      // right clicking outside the selection narrows it to the clicked
+      // row; right clicking inside it acts on the whole selection
+      multiSelectIds: multiSelectIds.includes(id)
+        ? multiSelectIds
+        : [id],
+      multiSelectAnchor: id,
+      ctxMenu: { x: ev.clientX, y: ev.clientY }
+    }, this.attachCtxMenuListeners)
+  }
+
+  closeCtxMenu = () => {
+    if (!this.state.ctxMenu) {
+      return
+    }
+    this.detachCtxMenuListeners()
+    this.setState({ ctxMenu: null })
+  }
+
+  handleCtxOutsideClick = (ev) => {
+    // the menu lives in a portal on document.body: a click on it must not
+    // close it before the item handler runs
+    if (ev.target?.closest?.('.ant-dropdown')) {
+      return
+    }
+    this.closeCtxMenu()
+  }
+
+  handleCtxEscape = (ev) => {
+    if (ev.key === 'Escape') {
+      this.closeCtxMenu()
+    }
+  }
+
+  // Capture phase so a scroll inside the list (which does not bubble) still
+  // closes the menu; removal needs the same `true` flag.
+  attachCtxMenuListeners = () => {
+    document.addEventListener('click', this.handleCtxOutsideClick, true)
+    document.addEventListener('keydown', this.handleCtxEscape, true)
+    document.addEventListener('scroll', this.closeCtxMenu, true)
+  }
+
+  detachCtxMenuListeners = () => {
+    document.removeEventListener('click', this.handleCtxOutsideClick, true)
+    document.removeEventListener('keydown', this.handleCtxEscape, true)
+    document.removeEventListener('scroll', this.closeCtxMenu, true)
+  }
+
+  getCtxMenuItems = () => {
+    const { multiSelectIds = [] } = this.state
+    const n = multiSelectIds.length
+    return [
+      {
+        key: 'del',
+        icon: <DeleteOutlined />,
+        danger: true,
+        label: n > 1 ? `${e('del')} (${n})` : e('del')
+      }
+    ]
+  }
+
+  handleCtxMenuClick = ({ key }) => {
+    if (key !== 'del') {
+      return
+    }
+    const { multiSelectIds = [] } = this.state
+    if (!multiSelectIds.length) {
+      return
+    }
+    // close first: the menu's Escape listener must not fight the modal's
+    // own Escape handling while the confirm is open
+    this.closeCtxMenu()
+    const ids = [...multiSelectIds]
+    Modal.confirm({
+      title: `${e('del')}?`,
+      okText: e('del'),
+      cancelText: e('cancel'),
+      onOk: () => {
+        window.store.delQuickCommandItems(ids)
+        this.clearMultiSelect()
+      }
+    })
+  }
+
+  renderCtxMenu = () => {
+    const { ctxMenu } = this.state
+    if (!ctxMenu) {
+      return null
+    }
+    return (
+      // keyed by position: right-clicking a second row re-mounts the popup
+      // so it re-positions instead of staying at the old coordinates
+      <div
+        key={ctxMenu.x + ':' + ctxMenu.y}
+        className='qm-ctx-menu'
+        style={{
+          position: 'fixed',
+          left: ctxMenu.x,
+          top: ctxMenu.y,
+          zIndex: 9999
+        }}
+      >
+        <Dropdown
+          menu={{
+            items: this.getCtxMenuItems(),
+            onClick: this.handleCtxMenuClick
+          }}
+          open
+          placement='bottomLeft'
+        >
+          <div style={{ width: 1, height: 1 }} />
+        </Dropdown>
+      </div>
+    )
+  }
+
+  renderBatchBar = () => {
+    const { selectedIds = [], batchLabels = [] } = this.state
+    const visible = this.visibleIds()
+    const allChecked = visible.length > 0 &&
+      visible.every(id => selectedIds.includes(id))
+    const someChecked = !allChecked && visible.some(id => selectedIds.includes(id))
+    const hasSelection = selectedIds.length > 0
+    const hasLabelInput = batchLabels.length > 0
+    return (
+      <div className='pd1b qm-batch-bar'>
+        <Checkbox
+          checked={allChecked}
+          indeterminate={someChecked}
+          title={e('selectAll')}
+          onChange={() => this.toggleSelectIds(visible)}
+        />
+        <span className='qm-batch-count' title={e('selected')}>
+          {selectedIds.length} {e('selected')}
+        </span>
+        <Select
+          mode='tags'
+          placeholder={e('labels')}
+          value={batchLabels}
+          onChange={this.handleBatchLabels}
+          className='qm-batch-label-select'
+        >
+          {
+            this.getLabels().map(b => {
+              return (
+                <Option
+                  key={'qbl-' + b}
+                  value={b}
+                >
+                  {b}
+                </Option>
+              )
+            })
+          }
+        </Select>
+        <Button
+          size='small'
+          icon={<PlusOutlined />}
+          title={`${e('labels')} +`}
+          disabled={!hasSelection || !hasLabelInput}
+          onClick={this.handleBatchAddLabels}
+          className='qm-batch-add-btn'
+        />
+        <Button
+          size='small'
+          icon={<MinusOutlined />}
+          title={`${e('labels')} -`}
+          disabled={!hasSelection || !hasLabelInput}
+          onClick={this.handleBatchRemoveLabels}
+          className='qm-batch-remove-btn'
+        />
+        <Popconfirm
+          title={`${e('del')}?`}
+          okText={e('del')}
+          cancelText={e('cancel')}
+          onConfirm={this.handleBatchDel}
+        >
+          <Button
+            size='small'
+            danger
+            icon={<DeleteOutlined />}
+            disabled={!hasSelection}
+            className='qm-batch-del-btn'
+          >
+            {e('delSelected')}
+          </Button>
+        </Popconfirm>
+        <Button
+          size='small'
+          onClick={this.handleExitManageMode}
+          className='qm-batch-cancel-btn'
+        >
+          {e('cancel')}
+        </Button>
+      </div>
+    )
+  }
+
+  renderLabelManager = () => {
+    const { showLabelManager = false } = this.state
+    if (!showLabelManager) {
+      return null
+    }
+    return (
+      <QmLabelManager
+        labels={countLabels(this.props.list || [])}
+        onClose={() => this.setState({ showLabelManager: false })}
+      />
+    )
+  }
+
   renderItem = (item, i) => {
     if (!item) {
       return null
     }
     const { activeItemId } = this.props
+    const {
+      manageMode = false,
+      selectedIds = [],
+      multiSelectIds = []
+    } = this.state
     const { name, id } = item
     const cls = classnames(
       'item-list-unit',
       {
-        active: activeItemId === id
+        active: activeItemId === id,
+        'multi-selected': !manageMode && !!id && multiSelectIds.includes(id)
       }
     )
     let title = name
@@ -120,11 +490,44 @@ export default class QuickCommandsList extends List {
       title,
       this.state.keyword
     )
+    if (manageMode) {
+      // picking rows instead of editing them: no drag, no row actions. The
+      // unsaved new-item row keeps its default click - there is nothing to
+      // select in it.
+      return (
+        <div
+          key={id}
+          className={cls}
+          onClick={() => this.handleManageRowClick(item)}
+          data-id={id}
+        >
+          {
+            id
+              ? (
+                <span
+                  className='qm-item-check mg1r'
+                  onClick={ev => ev.stopPropagation()}
+                >
+                  <Checkbox
+                    checked={selectedIds.includes(id)}
+                    onChange={() => this.toggleSelect(item)}
+                  />
+                </span>
+                )
+              : <PlusOutlined className='mg1r' />
+          }
+          <div className='elli pd1y pd2x list-item-title' title={name}>
+            {title}
+          </div>
+        </div>
+      )
+    }
     return (
       <div
         key={id}
         className={cls}
-        onClick={() => this.onClickItem(item)}
+        onClick={ev => this.handleRowClick(ev, item)}
+        onContextMenu={ev => this.openCtxMenu(item, ev)}
         data-id={id}
         // grouped, a drop only reorders the flat list, which does not show
         draggable={!this.props.groupByLabel}
@@ -151,24 +554,33 @@ export default class QuickCommandsList extends List {
   }
 
   // under label headings, unless turned off or nothing has a label. A
-  // search opens every heading so no match is hidden.
+  // search opens every heading so no match is hidden. In manage mode each
+  // heading also offers select-all within the group.
   renderList = list => {
     const { groupByLabel: grouped, collapsedLabels = [] } = this.props
+    const { manageMode = false, selectedIds = [] } = this.state
     if (!grouped || !hasLabels(list)) {
       return list.map(this.renderItem)
     }
     const { keyword, labels } = this.state
-    return groupByLabel(list, labels).map(g => (
-      <QmLabelGroup
-        key={'qmg-' + g.label}
-        label={g.label}
-        count={g.items.length}
-        collapsed={!keyword && collapsedLabels.includes(g.label)}
-        className='qm-label-group-list'
-      >
-        {g.items.map(this.renderItem)}
-      </QmLabelGroup>
-    ))
+    return groupByLabel(list, labels).map(g => {
+      const groupIds = g.items.filter(item => item.id).map(item => item.id)
+      const selectedCount = groupIds.filter(id => selectedIds.includes(id)).length
+      return (
+        <QmLabelGroup
+          key={'qmg-' + g.label}
+          label={g.label}
+          count={g.items.length}
+          collapsed={!keyword && collapsedLabels.includes(g.label)}
+          className='qm-label-group-list'
+          onSelectAll={manageMode ? () => this.toggleSelectIds(groupIds) : undefined}
+          selectedCount={manageMode ? selectedCount : undefined}
+          selectableCount={manageMode ? groupIds.length : undefined}
+        >
+          {g.items.map(this.renderItem)}
+        </QmLabelGroup>
+      )
+    })
   }
 
   renderTransport = () => {
@@ -180,6 +592,10 @@ export default class QuickCommandsList extends List {
   }
 
   renderLabels = () => {
+    const { manageMode = false } = this.state
+    if (manageMode) {
+      return this.renderBatchBar()
+    }
     const arr = this.getLabels()
     const props = {
       placeholder: e('labels'),
@@ -190,31 +606,46 @@ export default class QuickCommandsList extends List {
     }
     const { groupByLabel: grouped } = this.props
     return (
-      <div className='pd1b qm-list-labels'>
-        <Button
-          type={grouped ? 'primary' : 'default'}
-          icon={<TagsOutlined />}
-          title={e('group')}
-          onClick={() => window.store.setQmGroupByLabel(!grouped)}
-          className='qm-group-btn'
-        />
-        <Select
-          {...props}
-        >
-          {
-            arr.map(b => {
-              return (
-                <Option
-                  key={'qml-' + b}
-                  value={b}
-                >
-                  {b}
-                </Option>
-              )
-            })
-          }
-        </Select>
-      </div>
+      <>
+        <div className='pd1b qm-list-labels'>
+          <Button
+            type={grouped ? 'primary' : 'default'}
+            icon={<TagsOutlined />}
+            title={e('group')}
+            onClick={() => window.store.setQmGroupByLabel(!grouped)}
+            className='qm-group-btn'
+          />
+          <Select
+            {...props}
+          >
+            {
+              arr.map(b => {
+                return (
+                  <Option
+                    key={'qml-' + b}
+                    value={b}
+                  >
+                    {b}
+                  </Option>
+                )
+              })
+            }
+          </Select>
+          <Button
+            icon={<CheckSquareOutlined />}
+            title={e('batchOperation')}
+            onClick={this.handleEnterManageMode}
+            className='qm-batch-btn'
+          />
+          <Button
+            icon={<EditOutlined />}
+            title={`${e('edit')} ${e('labels')}`}
+            onClick={() => this.setState({ showLabelManager: true })}
+            className='qm-label-manage-btn'
+          />
+        </div>
+        {this.renderLabelManager()}
+      </>
     )
   }
 
@@ -246,5 +677,19 @@ export default class QuickCommandsList extends List {
         })
       })
       : f
+  }
+
+  componentWillUnmount () {
+    this.detachCtxMenuListeners()
+    super.componentWillUnmount?.()
+  }
+
+  render () {
+    return (
+      <>
+        {super.render()}
+        {this.renderCtxMenu()}
+      </>
+    )
   }
 }

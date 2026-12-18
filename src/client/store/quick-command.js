@@ -7,9 +7,15 @@ import {
   qmSortByFrequencyKey,
   qmGroupByLabelKey,
   qmCollapsedLabelsKey,
+  quickCommandLabelsLsKey,
   isWin
 } from '../common/constants'
 import { quickCommandSteps } from '../common/quick-command-steps'
+import {
+  mergeLabels,
+  withoutLabels,
+  renameLabelInLabels
+} from '../common/quick-command-groups'
 import { runSteps } from '../components/terminal/automation/step-runner'
 import { createRecorder } from '../components/terminal/automation/record-steps'
 import { createOutputWatch } from '../components/terminal/automation/output-watch'
@@ -204,6 +210,15 @@ export default Store => {
     window.store.delItem({ id }, settingMap.quickCommands)
   }
 
+  // batch delete from the settings list: splice every named id out of the
+  // live list in one pass, the same way a single delete works
+  Store.prototype.delQuickCommandItems = function (ids) {
+    if (!Array.isArray(ids) || !ids.length) {
+      return
+    }
+    window.store.delItems([...ids], settingMap.quickCommands)
+  }
+
   Store.prototype.runQuickCommand = function (cmd, inputOnly = false, tabId) {
     const tid = tabId || window.store.activeTabId
     refs.get('term-' + tid)?.runQuickCommand(cmd, inputOnly)
@@ -351,6 +366,83 @@ export default Store => {
       : [...list, label]
     store.qmCollapsedLabels = next
     ls.setItemJSON(qmCollapsedLabelsKey, next)
+  }
+
+  // batch add labels: union the cleaned labels into every selected quick
+  // command. Mutates the live items in place, the way editItem does, so the
+  // settings list recomputes and re-renders.
+  Store.prototype.addQmLabels = function (ids, labels) {
+    const clean = mergeLabels([], labels)
+    if (!Array.isArray(ids) || !ids.length || !clean.length) {
+      return
+    }
+    const { store } = window
+    for (const item of store.quickCommands) {
+      if (ids.includes(item.id)) {
+        item.labels = mergeLabels(item.labels, clean)
+      }
+    }
+  }
+
+  // batch remove labels: minus the named ones from every selected command
+  Store.prototype.removeQmLabels = function (ids, labels) {
+    const clean = mergeLabels([], labels)
+    if (!Array.isArray(ids) || !ids.length || !clean.length) {
+      return
+    }
+    const { store } = window
+    for (const item of store.quickCommands) {
+      if (ids.includes(item.id)) {
+        item.labels = withoutLabels(item.labels, clean)
+      }
+    }
+  }
+
+  // rename a label across every quick command, then keep the two places that
+  // remember label names honest: the collapsed group list (which may hold the
+  // no-label '' entry, so it is remapped, not normalized) and the panel's
+  // label filter (a single stored label name).
+  Store.prototype.renameQmLabel = function (oldName, newName) {
+    const { store } = window
+    const from = (oldName || '').trim()
+    const to = (newName || '').trim()
+    if (!from || !to || from === to) {
+      return
+    }
+    for (const item of store.quickCommands) {
+      item.labels = renameLabelInLabels(item.labels, from, to)
+    }
+    const collapsed = store.qmCollapsedLabels || []
+    const nextCollapsed = collapsed.map(l => (l === from ? to : l))
+    if (nextCollapsed.some((l, i) => l !== collapsed[i])) {
+      store.qmCollapsedLabels = nextCollapsed
+      ls.setItemJSON(qmCollapsedLabelsKey, nextCollapsed)
+    }
+    if (ls.getItem(quickCommandLabelsLsKey, '') === from) {
+      ls.setItem(quickCommandLabelsLsKey, to)
+    }
+  }
+
+  // delete a label outright: strip it from every quick command and drop it
+  // from the collapsed list and the panel filter
+  Store.prototype.delQmLabel = function (label) {
+    const { store } = window
+    const name = (label || '').trim()
+    if (!name) {
+      return
+    }
+    for (const item of store.quickCommands) {
+      item.labels = withoutLabels(item.labels, [name])
+    }
+    const collapsed = store.qmCollapsedLabels || []
+    const nextCollapsed = collapsed.filter(l => l !== name)
+    if (nextCollapsed.length !== collapsed.length) {
+      store.qmCollapsedLabels = nextCollapsed
+      ls.setItemJSON(qmCollapsedLabelsKey, nextCollapsed)
+    }
+    if (ls.getItem(quickCommandLabelsLsKey, '') === name) {
+      ls.setItem(quickCommandLabelsLsKey, '')
+    }
   }
 
   Store.prototype.handleSortByFrequency = function () {
