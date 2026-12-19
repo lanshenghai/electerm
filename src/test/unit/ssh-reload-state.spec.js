@@ -31,6 +31,26 @@ describe('SSH reload state', () => {
     assert.equal(shouldCaptureSshReloadState({ type: 'rdp', host: 'server' }, enabled), false)
   })
 
+  test('reconnect capture ignores the setting when the tab is errored or retrying', async () => {
+    const { shouldCaptureTerminalReloadStateOnReconnect } = await loadModule()
+    const off = {}
+
+    // The app's own reconnect keeps the visible history even with the
+    // restore setting off: an errored tab or a pending auto-retry counts
+    assert.equal(shouldCaptureTerminalReloadStateOnReconnect({ type: 'ssh', status: 'error' }, off), true)
+    assert.equal(shouldCaptureTerminalReloadStateOnReconnect({ type: 'ssh', autoReConnect: 1 }, off), true)
+
+    // A live, healthy tab still follows the setting
+    assert.equal(shouldCaptureTerminalReloadStateOnReconnect({ type: 'ssh', status: 'success' }, off), false)
+    assert.equal(shouldCaptureTerminalReloadStateOnReconnect({ type: 'local' }, off), false)
+
+    // Graphical / file-transfer tabs are never restorable, errored or not
+    assert.equal(shouldCaptureTerminalReloadStateOnReconnect({ type: 'rdp', status: 'error' }, off), false)
+
+    // The setting still wins when it is on
+    assert.equal(shouldCaptureTerminalReloadStateOnReconnect({ type: 'ssh', status: 'success' }, { restoreTerminalSessionOnReload: true }), true)
+  })
+
   test('quotes remote directories without allowing command injection', async () => {
     const { createRestoreCwdCommand } = await loadModule()
 

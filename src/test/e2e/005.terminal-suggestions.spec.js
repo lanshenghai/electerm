@@ -245,6 +245,9 @@ describe('Terminal Suggestions Dropdown', function () {
     await delay(400)
     await expect(dropdown).toBeVisible()
     await expect(dropdown.locator('.suggestion-item', { hasText: 'echo qq1' })).toBeVisible()
+    // A freshly opened list carries no explicit selection: no row may wear
+    // the selected look, because Enter runs the typed line as it is
+    await expect(dropdown.locator('.suggestion-item.selected')).toHaveCount(0)
     await client.keyboard.press('Enter')
     await delay(600)
     await expect(dropdown).toBeHidden()
@@ -259,6 +262,10 @@ describe('Terminal Suggestions Dropdown', function () {
     await delay(400)
     await expect(dropdown).toBeVisible()
     await client.keyboard.press('ArrowDown')
+    // Moving the highlight is an explicit selection: exactly one row wears
+    // the selected look - the entry Enter will act on
+    await expect(dropdown.locator('.suggestion-item.selected')).toHaveCount(1)
+    await expect(dropdown.locator('.suggestion-item').nth(1)).toHaveClass(/selected/)
     await client.keyboard.press('Enter')
     await delay(600)
     await expect(dropdown).toBeHidden()
@@ -272,6 +279,8 @@ describe('Terminal Suggestions Dropdown', function () {
     await delay(400)
     await expect(dropdown).toBeVisible()
     await dropdown.locator('.suggestion-item', { hasText: 'echo qq2' }).hover()
+    // Pointer selection wears the same selected look
+    await expect(dropdown.locator('.suggestion-item', { hasText: 'echo qq2' })).toHaveClass(/selected/)
     await client.keyboard.press('Enter')
     await delay(600)
     await expect(dropdown).toBeHidden()

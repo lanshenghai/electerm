@@ -184,9 +184,14 @@
     background-color var(--main-lighter)
     .suggestion-delete
       visibility visible
-  // Keyboard-highlighted row (arrow keys / hover sync): same look as :hover
+  // Explicit selection (arrow keys / pointer): a primary tint with an
+  // accent bar, clearly apart from the plain default rows - Enter acts on
+  // this row, so it must not look like the untouched list. The rule sits
+  // after :hover and ties on specificity, so a hovered row keeps the
+  // selected look.
   &.selected
-    background-color var(--main-lighter)
+    background-color unquote('color-mix(in srgb, var(--primary) 20%, transparent)')
+    box-shadow unquote('inset 2px 0 0 0 var(--primary)')
     .suggestion-delete
       visibility visible
 
@@ -283,6 +288,35 @@
   z-index 100
   background var(--main)
   max-width calc(100% - 24px)
+  // Compact one-line marker (MobaXterm/WindTerm style): antd's banner
+  // padding plus the heading-sized icon of the description layout made
+  // this a tall banner covering the pane. The &.ant-alert compounds
+  // (0,2,0 / 0,3,0) beat antd's own rules whatever the order its
+  // CSS-in-JS injects them in.
+  &.ant-alert
+    padding 3px 10px
+    font-size 12px
+    line-height 20px
+    .ant-alert-icon
+      font-size 14px
+      line-height 20px
+      margin-right 6px
+  .ant-alert-title
+    display flex
+    align-items center
+    gap 8px
+    min-width 0
+  .terminal-error-message
+    min-width 0
+    overflow hidden
+    text-overflow ellipsis
+    white-space nowrap
+  .ant-btn
+    flex-shrink 0
+    height 20px
+    padding 0 6px
+    font-size 12px
+    line-height 18px
 
 .terminal-fontsize-reset
   position absolute

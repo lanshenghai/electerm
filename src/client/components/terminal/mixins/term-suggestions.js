@@ -295,6 +295,13 @@ export const suggestionsMixin = {
     if (!this._openSuggestionsDebounced) {
       this._openSuggestionsDebounced = debounce(() => {
         if (!this.canShowSuggestions()) return
+        // The password picker owns the dropdown while it is up. This
+        // refresh may have been scheduled before it opened - switching tabs
+        // feeds the input pipeline an empty event, and the restore opens the
+        // picker right as the debounce fires - so the empty-line check
+        // below must not close a picker it knows nothing about.
+        const suggestions = refsStatic.get('terminal-suggestions')
+        if (suggestions?.state?.passwordMode) return
         // Prefer the keystroke line: the buffer read carries whatever prompt
         // shape it can strip, and on network gear nothing is stripped, so the
         // query would be `<HOST>exit` - no suggestion matches that, and an

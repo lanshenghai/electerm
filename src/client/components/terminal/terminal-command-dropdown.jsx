@@ -529,12 +529,21 @@ export default class TerminalCmdSuggestions extends Component {
       ? this.getPasswordSuggestions()
       : this.getSuggestions()
     // The list can shrink while the highlight sits past its end (query
-    // changed between renders); clamp so there is always exactly one
-    // selected item, and an empty list selects nothing.
+    // changed between renders); clamp so the highlight never points past
+    // the last row, and an empty list selects nothing.
     const selectIndex = Math.min(
       this.state.selectIndex,
       Math.max(suggestions.length - 1, 0)
     )
+    // The selected look belongs to an explicit selection only (arrow keys
+    // or the pointer): a freshly opened list keeps the first row as a
+    // plain default highlight, because Enter runs the typed line as it is
+    // and wearing the selected look would claim it completes to that row.
+    // Password mode is the exception - Enter always sends the highlighted
+    // password, so its default row is a real selection.
+    const highlightIndex = passwordMode || this.state.navigated
+      ? selectIndex
+      : -1
     const cls = classnames('terminal-suggestions-wrap', {
       reverse
     })
@@ -549,7 +558,7 @@ export default class TerminalCmdSuggestions extends Component {
                   key={item.id}
                   item={item}
                   index={index}
-                  selected={index === selectIndex}
+                  selected={index === highlightIndex}
                   onSelect={this.handleSelect}
                   onHover={this.handleHover}
                   onDelete={this.handleDelete}

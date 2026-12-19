@@ -269,6 +269,10 @@ test('returning to a tab restores its pending password picker', async () => {
     app = await electron.launch(isolatedAppOptions(root))
     const page = await app.firstWindow()
     await page.waitForFunction(() => window.refs?.get('term-' + window.store?.activeTabId)?.attachAddon?.hasReceivedInitialData)
+    // Session menu labels follow the UI language (the suggestions checkbox
+    // reads 显示命令建议 on zh-CN hosts), and the locators below are English;
+    // pin the language so the test is hermetic on any machine locale
+    await page.evaluate(() => window.store.setConfig({ language: 'en_us' }))
     const tabA = await page.evaluate(() => {
       window.store.bookmarks.push({ id: 'picker-fixture', host: 'fixture.example', username: 'tester', password: 'test-only' })
       return window.store.activeTabId
@@ -288,6 +292,12 @@ test('returning to a tab restores its pending password picker', async () => {
     await expect(picker).toBeHidden()
     await first.click()
     await expect(picker).toBeVisible()
+    // The password picker's highlight is always a real selection (Enter
+    // sends the highlighted password), so exactly one row wears the
+    // selected look - that is the password Enter will send
+    const selectedPasswordRow = page.locator('.terminal-suggestions-wrap .suggestion-item.selected')
+    await expect(selectedPasswordRow).toHaveCount(1)
+    await expect(selectedPasswordRow).toContainText('••••••••')
     // B also has a pending prompt, but its suggestion setting is off.
     await page.evaluate(id => window.refs.get('term-' + id).attachAddon.writeToTerminal('\r\nPassword: '), tabB)
     await expect(second.locator('.tab-terminal-feed.password')).toBeVisible()

@@ -93,9 +93,12 @@ test('Enter retries a failed SSH connection and reconnects after a network drop'
     await expect.poll(() => connections[1].input).toBe('after-drop')
 
     // Enter on the overlay's Close button must still close this tab.
+    // Match by position: the pill always renders [reload, close] in that
+    // order, and the button labels follow the UI language (Close / 关闭),
+    // so a name-based locator breaks on non-English locales.
     connections[1].client.end()
     await expect(stopped).toBeVisible({ timeout: 15000 })
-    await stopped.getByRole('button', { name: /Close/i }).focus()
+    await stopped.getByRole('button').nth(1).focus()
     await page.keyboard.press('Enter')
     await expect.poll(() => page.evaluate(() => window.store.tabs.some(t => t.type === 'ssh'))).toBe(false)
   } finally {

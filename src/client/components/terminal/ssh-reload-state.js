@@ -130,6 +130,19 @@ export function shouldCaptureTerminalReloadState (tab, config = {}) {
   return !!config.restoreTerminalSessionOnReload && isRestorableTerminalTab(tab)
 }
 
+// The setting above governs deliberate reloads of a live session. The app's
+// own reconnect (Enter on a stopped tab, auto-retry) must not destroy the
+// history the user can still see, so an errored or retrying shell tab is
+// captured regardless of the setting. 'error' is statusMap.error verbatim
+// (buildConst is an identity reducer); constants.js cannot be imported here
+// because it pulls in PNG assets that plain-Node unit tests cannot resolve.
+// Self-limiting: an empty buffer with no cwd makes createTerminalReloadState
+// return undefined, so a first-connect failure replays nothing.
+export function shouldCaptureTerminalReloadStateOnReconnect (tab, config = {}) {
+  return shouldCaptureTerminalReloadState(tab, config) ||
+    (isRestorableTerminalTab(tab) && (tab.status === 'error' || !!tab.autoReConnect))
+}
+
 // Kept for backward compatibility - now covers all shell terminals
 // (ssh, local, telnet, serial), not just ssh.
 export function shouldCaptureSshReloadState (tab, config = {}) {

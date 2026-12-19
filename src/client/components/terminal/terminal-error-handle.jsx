@@ -15,29 +15,34 @@ export default memo(function TerminalErrorHandle ({
     return null
   }
 
-  function renderEditBookmarkButton () {
-    if (!showEditBookmarkButton) {
-      return null
-    }
-    return (
-      <div className='terminal-error-actions pd1y'>
+  // MobaXterm/WindTerm style: one compact line. The edit-bookmark button
+  // used to ride on the Alert `description`, which made antd add its
+  // `-with-description` layout: a heading-sized (24px) icon and a second
+  // row, turning the marker into a banner that covered the pane and its
+  // history. Keeping everything in `title` leaves the small banner icon,
+  // and .ant-alert-title survives as the e2e locator (0101).
+  const title = (
+    <span className='terminal-error-title'>
+      <span className='terminal-error-message' title={errorMessage}>{errorMessage}</span>
+      {showEditBookmarkButton && (
         <Button
+          size='small'
+          className='terminal-error-edit-btn'
           onClick={onEditBookmark}
         >
           {e('edit')} {e('bookmarks')}
         </Button>
-      </div>
-    )
-  }
+      )}
+    </span>
+  )
 
   return (
     <Alert
       className='terminal-error-handle'
-      title={errorMessage}
+      title={title}
       type='error'
       showIcon
       banner
-      description={renderEditBookmarkButton()}
     />
   )
 })

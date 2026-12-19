@@ -23,7 +23,7 @@ import { KeywordHighlighterAddon } from '../highlight-addon.js'
 import {
   createTerminalReloadState,
   getAlternateBufferSnapshot,
-  shouldCaptureTerminalReloadState
+  shouldCaptureTerminalReloadStateOnReconnect
 } from '../ssh-reload-state.js'
 import {
   needsInteractiveInput,
@@ -555,7 +555,7 @@ export const socketMixin = {
   },
 
   getReloadState () {
-    if (!shouldCaptureTerminalReloadState(this.props.tab, this.props.config)) {
+    if (!shouldCaptureTerminalReloadStateOnReconnect(this.props.tab, this.props.config)) {
       return undefined
     }
     let screen = ''
