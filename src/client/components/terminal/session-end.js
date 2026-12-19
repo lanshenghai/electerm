@@ -18,6 +18,7 @@
  *
  * @param {object} options
  * @param {{known: boolean, code: number|null, signal: string|null}|null} options.exitStatus
+ * @param {boolean} [options.transportFailed]
  * @param {boolean} [options.isSsh]
  * @param {boolean} [options.userTypeExit] - the user just submitted exit/logout/quit, or an empty-line EOF
  * @param {boolean} [options.closeOnCleanExit]
@@ -26,9 +27,13 @@
 export function decideSessionEnd ({
   exitStatus,
   isSsh = false,
+  transportFailed = false,
   userTypeExit = false,
   closeOnCleanExit = true
 }) {
+  if (isSsh && transportFailed) {
+    return { close: false, reason: 'transport-failure' }
+  }
   if (exitStatus?.signal) {
     return { close: false, reason: 'signalled' }
   }

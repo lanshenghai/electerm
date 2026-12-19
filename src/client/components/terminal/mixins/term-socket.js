@@ -229,16 +229,12 @@ export const socketMixin = {
       return this.promote()
     }
     if (!r) {
-      this.setState({ loading: false })
+      this.setStatus(statusMap.error)
+      this.setState({ loading: false, sessionStopped: true })
       if (isAutoReconnect && !needsInteractiveInput(id)) {
         this.scheduleAutoReconnect(3000)
         return
       }
-      this.setStatus(statusMap.error)
-      // The pane is dead even though the socket never opened. The corner marker
-      // (session-status-overlay) shows the ways out; the error alert set above
-      // keeps the message at the top of the pane - opposite ends, no overlap.
-      this.setState({ sessionStopped: true })
       return
     }
     this.supportsLocalCwd = r.supportsLocalCwd === true
@@ -407,9 +403,10 @@ export const socketMixin = {
    * `session-end.js`.
    * @returns {{ close: boolean, reason: string }}
    */
-  sessionEndDecision () {
+  sessionEndDecision (event) {
     return decideSessionEnd({
       exitStatus: this.sessionExit,
+      transportFailed: event?.wasClean === false || event?.code === 1006,
       isSsh: this.isSsh(),
       userTypeExit: this.isUserTypeExit()
     })
@@ -442,7 +439,7 @@ export const socketMixin = {
     console.error('onerrorSocket', err)
   },
 
-  oncloseSocket () {
+  oncloseSocket (event) {
     if (this.onClose || this.props.tab.enableSsh === false) {
       return
     }
@@ -453,7 +450,8 @@ export const socketMixin = {
     this.setStatus(
       statusMap.error
     )
-    if (this.sessionEndDecision().close) {
+    const intentionalExit = this.sessionEndDecision(event).close
+    if (intentionalExit && !this.isSsh()) {
       return this.props.delTab(this.props.tab.id)
     }
     this.setState({ sessionStopped: true, viewPaused: false, loading: false, reattaching: false })
@@ -461,7 +459,7 @@ export const socketMixin = {
     // A session that ended waiting for an interactive prompt can not come back
     // by itself: the retry would ask for the code again and time out again,
     // forever, stacking dead prompts over the window (#4634).
-    if (autoReconnectTerminal && !needsInteractiveInput(this.props.tab.id)) {
+    if (!intentionalExit && autoReconnectTerminal && !needsInteractiveInput(this.props.tab.id)) {
       this.scheduleAutoReconnect(3000)
     }
   },

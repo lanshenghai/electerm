@@ -7,6 +7,15 @@ const loadDecide = () => import('../../client/components/terminal/session-end.js
 const exit = (code, signal = null) => ({ known: true, code, signal })
 
 describe('session end decision', () => {
+  test('a broken SSH transport keeps the pane even with recent exit input', async () => {
+    const { decideSessionEnd } = await loadDecide()
+    for (const exitStatus of [null, exit(0)]) {
+      assert.equal(decideSessionEnd({
+        isSsh: true, transportFailed: true, userTypeExit: true, exitStatus
+      }).close, false)
+    }
+  })
+
   test('a clean exit closes the tab, which is what `exit` did before', async () => {
     const { decideSessionEnd } = await loadDecide()
     assert.deepEqual(
