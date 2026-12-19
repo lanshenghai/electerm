@@ -89,6 +89,7 @@ describe('quick command batch manage', function () {
         has: page.locator('.qm-label-manager-name', { hasText: /^srv$/ })
       })
       await expect(srvRow.locator('.qm-label-manager-count')).toHaveText('2')
+      await page.evaluate(() => window.store.setQmFilterLabel('srv'))
       await srvRow.locator('.anticon-edit').click()
       const renameInput = manager.locator('.qm-label-manager-input')
       await expect(renameInput).toHaveValue('srv')
@@ -99,12 +100,15 @@ describe('quick command batch manage', function () {
       // rename walks every item, so the unlabelled one normalises to []
       expect(await readLabels()).toEqual([['server'], ['server'], ['net'], []])
       await expect(settings.locator('.qm-label-group-list .qm-label-name', { hasText: /^server$/ })).toHaveCount(1)
+      expect(await page.evaluate(() => window.store.qmFilterLabel)).toBe('server')
+      await page.evaluate(() => window.store.setQmFilterLabel('net'))
       const netRow = managerRows.filter({
         has: page.locator('.qm-label-manager-name', { hasText: /^net$/ })
       })
       await netRow.locator('.anticon-delete').click()
       await page.locator('.ant-popconfirm .ant-btn-primary:visible').click()
       await expect(managerRows).toHaveCount(1)
+      expect(await page.evaluate(() => window.store.qmFilterLabel)).toBe('')
       expect(await readLabels()).toEqual([['server'], ['server'], [], []])
       await manager.locator('.ant-modal-close').click()
       await expect(manager).toBeHidden()

@@ -11,7 +11,6 @@
 import { useState } from 'react'
 import { auto } from 'manate/react'
 import {
-  quickCommandLabelsLsKey,
   pinnedQuickCommandBarKey
 } from '../../common/constants'
 import { sortBy, pick } from 'lodash-es'
@@ -40,7 +39,7 @@ const { Option } = Select
 export default auto(function QuickCommandsFooterBox (props) {
   const { store, inline } = props
   const [keyword, setKeyword] = useState('')
-  const [label, setLabel] = useState(ls.getItem(quickCommandLabelsLsKey, ''))
+  const label = store.qmFilterLabel
   // read through the store so the panel re-renders on its own: it is rendered
   // in two different places (footer box and right panel), and only one of them
   // gets props from the layout
@@ -113,8 +112,7 @@ export default auto(function QuickCommandsFooterBox (props) {
   }
 
   function handleChangeLabels (v) {
-    ls.setItem(quickCommandLabelsLsKey, v || '')
-    setLabel(v)
+    store.setQmFilterLabel(v)
   }
 
   // Dock the panel into the right side panel. The footer box unmounts on the

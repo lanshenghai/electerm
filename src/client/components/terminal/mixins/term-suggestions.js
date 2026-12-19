@@ -62,6 +62,7 @@ export const suggestionsMixin = {
   },
 
   closeSuggestions () {
+    this.waitingForInputEcho = false
     if (this.props.tab.id !== this.props.activeTabId) return
     // A debounced open may still be pending (a late keystroke or an echo
     // refresh scheduled it); cancel it, or it fires after this close and
@@ -82,7 +83,7 @@ export const suggestionsMixin = {
    * Read current input directly from terminal buffer
    * This is more reliable than tracking character-by-character
    */
-  getCurrentInput () {
+  getCurrentInput (includePrompt = false) {
     if (!this.term) return ''
 
     const buffer = this.term.buffer.active
@@ -95,7 +96,14 @@ export const suggestionsMixin = {
     if (!line) return ''
 
     // Get text from start of line up to cursor position
-    const lineText = line.translateToString(true, 0, cursorX)
+    let lineText = line.translateToString(!includePrompt, 0, cursorX)
+    if (includePrompt) {
+      let row = absoluteY
+      while (row > 0 && buffer.getLine(row)?.isWrapped) {
+        lineText = buffer.getLine(--row).translateToString(false) + lineText
+      }
+      return lineText
+    }
 
     // Try to extract command after prompt
     // Common prompt endings with trailing space
@@ -136,6 +144,17 @@ export const suggestionsMixin = {
   getTypedInput () {
     const line = this.typedLine || emptyTypedLine()
     return line.trusted === true ? line.text : null
+  },
+
+  // Keystrokes also arrive for silent reads such as sudo and read -s.
+  // Only use composed text for history or lookup after it appears on screen.
+  getEchoedInput () {
+    if (this.attachAddon?._passwordPromptDetected) return ''
+    const typed = this.getTypedInput()
+    if (typed === null) return this.getCurrentInput()
+    if (!typed) return ''
+    const rendered = this.getCurrentInput(true)
+    return rendered !== this.inputBeforeTyping && rendered.endsWith(typed) ? typed : ''
   },
 
   /**
@@ -190,15 +209,7 @@ export const suggestionsMixin = {
     }
     // Handle Enter - add command to history
     if (d === '\r' || d === '\n') {
-      // Record what the user actually typed. The keystroke line is the
-      // honest source whenever it proves itself (trusted): on network gear
-      // the rendered row carries the device prompt (`<HOST>exit`), which no
-      // prompt shape strips, so history used to capture the whole row and a
-      // deliberate `exit` never landed as `exit`. A line edited behind our
-      // back (history recall, paste, IME, tab completion) proves nothing;
-      // fall back to the rendered buffer for those, as before.
-      const typedCmd = this.getTypedInput()
-      const currentCmd = typedCmd !== null ? typedCmd : this.getCurrentInput()
+      const currentCmd = this.getEchoedInput()
       // Exit commands record even with shell integration active: the shell's
       // 633;E frame for `exit` rides its final output burst, and the
       // session-end teardown disposes the terminal before xterm's async
@@ -219,6 +230,9 @@ export const suggestionsMixin = {
       this.resetTypedLine()
       this.closeSuggestions()
       return
+    }
+    if (line.trusted && !line.text && d.length === 1 && d >= ' ' && d < '\x7f') {
+      this.inputBeforeTyping = this.getCurrentInput(true)
     }
     this.typedLine = applyTypedInput(line, d)
   },
@@ -284,7 +298,7 @@ export const suggestionsMixin = {
       return
     }
     const suggestions = refsStatic.get('terminal-suggestions')
-    if (suggestions?.state?.showSuggestions && !suggestions?.state?.passwordMode) {
+    if ((this.waitingForInputEcho || suggestions?.state?.showSuggestions) && !suggestions?.state?.passwordMode) {
       this._debouncedOpenSuggestions()
     }
   },
@@ -306,11 +320,13 @@ export const suggestionsMixin = {
         // shape it can strip, and on network gear nothing is stripped, so the
         // query would be `<HOST>exit` - no suggestion matches that, and an
         // untouched device line is not empty either.
-        const data = this.getTypedInput() ?? this.getCurrentInput()
+        const data = this.getEchoedInput()
         if (!data) {
           this.closeSuggestions()
+          this.waitingForInputEcho = Boolean(this.getTypedInput()) && !this.attachAddon?._passwordPromptDetected
           return
         }
+        this.waitingForInputEcho = false
         const cursorPos = this.getCursorPosition()
         this.openSuggestions(cursorPos, data)
       }, 80)

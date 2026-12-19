@@ -25,6 +25,7 @@ import {
   qmSortByFrequencyKey,
   qmGroupByLabelKey,
   qmCollapsedLabelsKey,
+  quickCommandLabelsLsKey,
   resolutionsLsKey,
   syncServerDataKey,
   splitMap,
@@ -201,6 +202,7 @@ export default () => {
     // label headings are opt-in: they make the panel taller, so off by default
     qmGroupByLabel: ls.getItem(qmGroupByLabelKey) === 'yes',
     // label headings the user folded, '' is the "No label" group
+    qmFilterLabel: ls.getItem(quickCommandLabelsLsKey, ''),
     qmCollapsedLabels: ls.getItemJSON(qmCollapsedLabelsKey, []),
 
     // declarative auto triggers (global; bookmark/session ones live on the tab)

@@ -91,8 +91,16 @@ describe('quick command multi select', function () {
       await expect(page.locator('.qm-batch-bar')).toHaveCount(0)
       // ---- Phase 6: the menu deletes the selection after confirmation
       log('context menu delete')
+      await page.evaluate(() => {
+        const { store } = window
+        store.addQmLabels(['qms-a', 'qms-c'], ['hidden'])
+        store.addQmLabels(['qms-b', 'qms-d'], ['visible'])
+        store.setQmGroupByLabel(true)
+        store.toggleQmLabelCollapsed('hidden')
+      })
+      await expect(row('qms-c')).toHaveCount(0)
       await row('qms-b').click({ modifiers: ['Control'] })
-      await row('qms-d').click({ modifiers: ['Control'] })
+      await row('qms-d').click({ modifiers: ['Shift'] })
       await expect(multiRows).toHaveCount(2)
       await row('qms-b').click({ button: 'right' })
       await expect(menu).toBeVisible()

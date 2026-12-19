@@ -81,6 +81,7 @@ async function waitForPort () {
 function startServer () {
   server = spawn(process.execPath, ['dev-server.js'], {
     cwd: viteDir,
+    env: { ...process.env, DEV_PORT: String(devPort) },
     stdio: 'inherit'
   })
   server.once('exit', (code, signal) => {
@@ -105,7 +106,7 @@ function startElectron () {
     {
       cwd,
       stdio: 'inherit',
-      env: { ...process.env, NODE_ENV: 'development' }
+      env: { ...process.env, NODE_ENV: 'development', devPort: String(devPort) }
     }
   )
   electron.once('exit', (code, signal) => {

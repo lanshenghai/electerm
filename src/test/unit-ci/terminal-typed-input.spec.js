@@ -22,13 +22,13 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
  * the unstripped device prompt. `shellIntegration` arms the command tracker,
  * so the real `shouldUseManualHistory` decides who records history.
  */
-async function fakeTerm ({ buffer = '', shellIntegration = false } = {}) {
+async function fakeTerm ({ buffer = '', prompt = '', shellIntegration = false } = {}) {
   const { suggestionsMixin } = await loadMixin()
   const state = { bufferReads: 0, opened: [] }
   const term = Object.assign({}, suggestionsMixin, {
     getCurrentInput () {
       state.bufferReads++
-      return buffer
+      return this.typedLine?.trusted && !this.typedLine.text ? prompt : buffer
     },
     cmdAddon: { hasShellIntegration: () => shellIntegration },
     canShowSuggestions: () => true,
@@ -101,7 +101,21 @@ describe('suggestions mixin: the trusted typed line', () => {
     type(term, 'exit')
     term.handleInputEvent('\r')
     assert.deepEqual(recorded, ['exit'], 'a deliberate exit lands as exit')
-    assert.equal(state.bufferReads, 0, 'the unparseable row is never consulted')
+    assert.ok(state.bufferReads > 0, 'the visible echo confirms the command')
+  })
+
+  test('silent input never reaches suggestions or history', async () => {
+    const recorded = captureHistory()
+    for (const detected of [true, false]) {
+      const { term, state } = await fakeTerm({ prompt: 'Password: ', buffer: 'Password: ' })
+      term.attachAddon = { _passwordPromptDetected: detected }
+      type(term, 'exit secret')
+      term._debouncedOpenSuggestions()
+      await sleep(150)
+      term.handleInputEvent('\r')
+      assert.deepEqual(state.opened, [])
+      assert.deepEqual(recorded, [])
+    }
   })
 
   test('Enter on an untouched device line records nothing', async () => {
@@ -147,7 +161,7 @@ describe('suggestions mixin: the trusted typed line', () => {
     term._debouncedOpenSuggestions()
     await sleep(150)
     assert.deepEqual(state.opened, ['exit'], 'the query matches what was typed')
-    assert.equal(state.bufferReads, 0)
+    assert.ok(state.bufferReads > 0)
   })
 
   test('the suggestion query falls back to the buffer when untrusted', async () => {

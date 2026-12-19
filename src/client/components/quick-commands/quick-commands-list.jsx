@@ -175,9 +175,21 @@ export default class QuickCommandsList extends List {
     })
   }
 
-  visibleIds = () => {
-    return this.filter(this.props.list || []).filter(item => item.id).map(item => item.id)
+  groupsFor = list => {
+    if (!this.props.groupByLabel || !hasLabels(list)) {
+      return [{ label: null, items: list, collapsed: false }]
+    }
+    return groupByLabel(list, this.state.labels).map(group => ({
+      ...group,
+      collapsed: !this.state.keyword && (this.props.collapsedLabels || []).includes(group.label)
+    }))
   }
+
+  visibleRows = () => this.groupsFor(this.filter(this.props.list || []))
+    .filter(group => !group.collapsed)
+    .flatMap(group => group.items.filter(item => item.id).map(item => ({
+      id: item.id, label: group.label
+    })))
 
   handleBatchLabels = v => {
     this.setState({ batchLabels: v })
@@ -213,7 +225,7 @@ export default class QuickCommandsList extends List {
     })
   }
 
-  handleRowClick = (ev, item) => {
+  handleRowClick = (ev, item, label) => {
     const { id } = item
     if (!id) {
       // the unsaved new-item row: nothing to select, keep the edit behavior
@@ -226,20 +238,20 @@ export default class QuickCommandsList extends List {
         multiSelectIds: multiSelectIds.includes(id)
           ? multiSelectIds.filter(i => i !== id)
           : [...multiSelectIds, id],
-        multiSelectAnchor: id
+        multiSelectAnchor: { id, label }
       }))
       return
     }
     if (ev.shiftKey) {
       const { multiSelectAnchor = null } = this.state
-      const visible = this.visibleIds()
-      const start = visible.indexOf(multiSelectAnchor)
-      const end = visible.indexOf(id)
+      const visible = this.visibleRows()
+      const start = visible.findIndex(row => row.id === multiSelectAnchor?.id && row.label === multiSelectAnchor?.label)
+      const end = visible.findIndex(row => row.id === id && row.label === label)
       this.setState({
         // an anchor filtered out of view collapses the range to the row
         multiSelectIds: start === -1 || end === -1
           ? [id]
-          : visible.slice(Math.min(start, end), Math.max(start, end) + 1)
+          : [...new Set(visible.slice(Math.min(start, end), Math.max(start, end) + 1).map(row => row.id))]
       })
       return
     }
@@ -247,7 +259,7 @@ export default class QuickCommandsList extends List {
     this.onClickItem(item)
   }
 
-  openCtxMenu = (item, ev) => {
+  openCtxMenu = (item, ev, label) => {
     ev.preventDefault()
     ev.stopPropagation()
     const { id } = item
@@ -262,7 +274,7 @@ export default class QuickCommandsList extends List {
       multiSelectIds: multiSelectIds.includes(id)
         ? multiSelectIds
         : [id],
-      multiSelectAnchor: id,
+      multiSelectAnchor: { id, label },
       ctxMenu: { x: ev.clientX, y: ev.clientY }
     }, this.attachCtxMenuListeners)
   }
@@ -374,7 +386,7 @@ export default class QuickCommandsList extends List {
 
   renderBatchBar = () => {
     const { selectedIds = [], batchLabels = [] } = this.state
-    const visible = this.visibleIds()
+    const visible = [...new Set(this.visibleRows().map(row => row.id))]
     const allChecked = visible.length > 0 &&
       visible.every(id => selectedIds.includes(id))
     const someChecked = !allChecked && visible.some(id => selectedIds.includes(id))
@@ -467,7 +479,7 @@ export default class QuickCommandsList extends List {
     )
   }
 
-  renderItem = (item, i) => {
+  renderItem = (item, label = null) => {
     if (!item) {
       return null
     }
@@ -526,8 +538,8 @@ export default class QuickCommandsList extends List {
       <div
         key={id}
         className={cls}
-        onClick={ev => this.handleRowClick(ev, item)}
-        onContextMenu={ev => this.openCtxMenu(item, ev)}
+        onClick={ev => this.handleRowClick(ev, item, label)}
+        onContextMenu={ev => this.openCtxMenu(item, ev, label)}
         data-id={id}
         // grouped, a drop only reorders the flat list, which does not show
         draggable={!this.props.groupByLabel}
@@ -557,13 +569,12 @@ export default class QuickCommandsList extends List {
   // search opens every heading so no match is hidden. In manage mode each
   // heading also offers select-all within the group.
   renderList = list => {
-    const { groupByLabel: grouped, collapsedLabels = [] } = this.props
+    const groups = this.groupsFor(list)
     const { manageMode = false, selectedIds = [] } = this.state
-    if (!grouped || !hasLabels(list)) {
-      return list.map(this.renderItem)
+    if (groups[0]?.label === null) {
+      return list.map(item => this.renderItem(item))
     }
-    const { keyword, labels } = this.state
-    return groupByLabel(list, labels).map(g => {
+    return groups.map(g => {
       const groupIds = g.items.filter(item => item.id).map(item => item.id)
       const selectedCount = groupIds.filter(id => selectedIds.includes(id)).length
       return (
@@ -571,13 +582,13 @@ export default class QuickCommandsList extends List {
           key={'qmg-' + g.label}
           label={g.label}
           count={g.items.length}
-          collapsed={!keyword && collapsedLabels.includes(g.label)}
+          collapsed={g.collapsed}
           className='qm-label-group-list'
           onSelectAll={manageMode ? () => this.toggleSelectIds(groupIds) : undefined}
           selectedCount={manageMode ? selectedCount : undefined}
           selectableCount={manageMode ? groupIds.length : undefined}
         >
-          {g.items.map(this.renderItem)}
+          {g.items.map(item => this.renderItem(item, g.label))}
         </QmLabelGroup>
       )
     })

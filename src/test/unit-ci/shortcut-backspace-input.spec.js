@@ -86,6 +86,7 @@ describe('intercepted Backspace input', () => {
 
   test('onInterceptedInput slices the typed line and refreshes the query', async () => {
     const { suggestionsMixin } = await loadMixin()
+    let rendered = ''
     const opened = []
     const ctx = Object.assign({}, suggestionsMixin, {
       props: {
@@ -94,7 +95,7 @@ describe('intercepted Backspace input', () => {
         activeTabId: 't1'
       },
       cmdAddon: { hasShellIntegration: () => false },
-      getCurrentInput: () => '',
+      getCurrentInput: () => rendered,
       shouldUseManualHistory: () => false,
       getCursorPosition: () => ({ left: 1, top: 2, cellHeight: 16 }),
       openSuggestions: (pos, data) => opened.push(data),
@@ -104,10 +105,12 @@ describe('intercepted Backspace input', () => {
     ctx.handleInputEvent('a')
     ctx.handleInputEvent('b')
     // the intercepted Backspace: the shell deletes a char xterm never saw
+    rendered = 'a'
     ctx.onInterceptedInput('\x7f')
     await sleep(150)
     assert.deepEqual(opened, ['a'], 'the query loses the deleted char')
     // the retyped char rides the normal xterm path
+    rendered = 'ab'
     ctx.onData('b')
     await sleep(150)
     assert.deepEqual(opened, ['a', 'ab'], 'the retyped char appends to the sliced line')

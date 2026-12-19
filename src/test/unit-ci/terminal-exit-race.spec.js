@@ -82,6 +82,8 @@ describe('exit vs the teardown race', () => {
     // The user types `exit` and presses Enter: the keystroke line records it
     // right there, before any frame is written.
     for (const ch of 'exit') host.handleInputEvent(ch)
+    term.write('exit')
+    await turn()
     host.handleInputEvent('\r')
     assert.deepEqual(recorded, ['exit'], 'the keystroke line records it as Enter lands')
 

@@ -398,6 +398,11 @@ export default Store => {
     }
   }
 
+  Store.prototype.setQmFilterLabel = function (label) {
+    window.store.qmFilterLabel = label || ''
+    ls.setItem(quickCommandLabelsLsKey, window.store.qmFilterLabel)
+  }
+
   // rename a label across every quick command, then keep the two places that
   // remember label names honest: the collapsed group list (which may hold the
   // no-label '' entry, so it is remapped, not normalized) and the panel's
@@ -418,8 +423,8 @@ export default Store => {
       store.qmCollapsedLabels = nextCollapsed
       ls.setItemJSON(qmCollapsedLabelsKey, nextCollapsed)
     }
-    if (ls.getItem(quickCommandLabelsLsKey, '') === from) {
-      ls.setItem(quickCommandLabelsLsKey, to)
+    if (store.qmFilterLabel === from) {
+      store.setQmFilterLabel(to)
     }
   }
 
@@ -440,8 +445,8 @@ export default Store => {
       store.qmCollapsedLabels = nextCollapsed
       ls.setItemJSON(qmCollapsedLabelsKey, nextCollapsed)
     }
-    if (ls.getItem(quickCommandLabelsLsKey, '') === name) {
-      ls.setItem(quickCommandLabelsLsKey, '')
+    if (store.qmFilterLabel === name) {
+      store.setQmFilterLabel('')
     }
   }
 
