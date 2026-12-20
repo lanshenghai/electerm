@@ -26,6 +26,7 @@ export default class FileListTable extends Component {
     super(props)
     this.state = {
       ...this.initFromProps(),
+      containerHeight: 0,
       scrollTop: 0
     }
   }
@@ -94,8 +95,16 @@ export default class FileListTable extends Component {
   }
 
   componentDidMount () {
+    this.resizeObserver = new ResizeObserver(([entry]) => {
+      this.setState({ containerHeight: entry.contentRect.height })
+    })
+    this.resizeObserver.observe(this.containerRef.current)
     this.revealItem()
     this.checkForMore()
+  }
+
+  componentWillUnmount () {
+    this.resizeObserver.disconnect()
   }
 
   componentDidUpdate (prevProps) {
@@ -375,14 +384,11 @@ export default class FileListTable extends Component {
   }
 
   render () {
-    const { fileList, height, type } = this.props
-    const containerHeight = height - 42 - 30 - 32 - 90
+    const { fileList, type } = this.props
+    const { containerHeight } = this.state
     const props = {
       ref: this.containerRef,
       className: 'sftp-table-content overscroll-y relative',
-      style: {
-        height: containerHeight
-      },
       draggable: false,
       onScroll: this.onScroll,
       onClick: this.handleClick,

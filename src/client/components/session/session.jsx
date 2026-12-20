@@ -407,10 +407,8 @@ export default class SessionWrapper extends Component {
   }
 
   calcSftpWidthHeight = () => {
-    const {
-      width,
-      height
-    } = this.props
+    const { width } = this.props
+    const height = this.props.computeHeight(this.props.height)
     if (!this.canSplitView() || !this.props.tab.sshSftpSplitView) {
       return {
         width,
@@ -462,9 +460,6 @@ export default class SessionWrapper extends Component {
     ) {
       return null
     }
-    const height = this.props.computeHeight(
-      this.props.height
-    )
     const cls = pane === paneMap.fileManager ||
     (sshSftpSplitView && this.canSplitView())
       ? ''
@@ -477,7 +472,6 @@ export default class SessionWrapper extends Component {
       pid: id,
       enableSftp,
       sessionOptions,
-      height,
       pane,
       ...this.calcSftpWidthHeight()
     }

@@ -40,6 +40,10 @@ export default Store => {
 
   Store.prototype.setOffline = function () {
     const { store } = window
+    console.warn('[session-diagnostics] offline ' + JSON.stringify({
+      activeTabId: store.activeTabId,
+      tabCount: store.tabs.length
+    }))
     store.tabs.forEach(tab => {
       if (tab.host && tab.status !== statusMap.error) {
         tab.status = statusMap.error
@@ -291,6 +295,11 @@ export default Store => {
 
     if (removedIds.length) {
       window.store.fixCurrentTabIds(tabs, removedIds)
+      console.warn('[session-diagnostics] tabs-removed ' + JSON.stringify({
+        removedIds,
+        remaining: tabs.length,
+        activeTabId: window.store.activeTabId
+      }))
       // a quick command waiting on a delay would otherwise linger until
       // the delay ends
       for (const id of removedIds) {

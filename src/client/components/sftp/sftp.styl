@@ -3,6 +3,24 @@
   flex-direction row
 .sftp-section
   flex 1
+  min-width 0
+  > .ant-spin
+  > .ant-spin > .ant-spin-container
+    height 100%
+  .sftp-panel
+    display flex
+    flex-direction column
+    height 100%
+    box-sizing border-box
+  .file-list
+  .sftp-table
+    display flex
+    flex-direction column
+    flex 1
+    min-height 0
+  .sftp-table-content
+    flex 1
+    min-height 0
 .sftp-title-wrap
   position relative
 .sftp-item
@@ -55,7 +73,7 @@
   .sftp-item
     position absolute
     left 0
-    right 10px
+    right 0
     bottom 0
     top 0
     z-index 1

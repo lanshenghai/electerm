@@ -450,7 +450,15 @@ export const socketMixin = {
     this.setStatus(
       statusMap.error
     )
-    const intentionalExit = this.sessionEndDecision(event).close
+    const { close: intentionalExit, reason } = this.sessionEndDecision(event)
+    console.warn('[session-diagnostics] terminal-closed ' + JSON.stringify({
+      tabId: this.props.tab.id,
+      socketCode: event?.code,
+      wasClean: event?.wasClean,
+      reason,
+      removesTab: intentionalExit && !this.isSsh(),
+      autoReconnectEnabled: !!this.props.config.autoReconnectTerminal
+    }))
     if (intentionalExit && !this.isSsh()) {
       return this.props.delTab(this.props.tab.id)
     }

@@ -6,6 +6,7 @@ const {
   isDev, packInfo, iconPath, isMac, isWin,
   minWindowWidth, minWindowHeight
 } = require('../common/runtime-constants')
+const log = require('../common/log')
 const defaults = require('../common/default-setting')
 const {
   getWindowSize,
@@ -135,6 +136,21 @@ exports.createWindow = async function (userConfig) {
     const dataUrl = `data:text/html;charset=utf-8,${encodeURIComponent(htmlContent)}`
     win.loadURL(dataUrl)
   })
+  const contents = win.webContents
+  const windowId = win.id
+  contents.on('console-message', (_event, details) => {
+    const prefix = '[session-diagnostics] '
+    if (details.message?.startsWith(prefix)) {
+      log.warn('[window-diagnostics]', windowId, details.message.slice(prefix.length, prefix.length + 2048))
+    }
+  })
+  contents.on('did-finish-load', () => {
+    log.warn('[window-diagnostics]', windowId, 'page-loaded', { pid: contents.getOSProcessId() })
+  })
+  contents.on('render-process-gone', (_event, { reason, exitCode }) => {
+    log.warn('[window-diagnostics]', windowId, 'renderer-gone', { reason, exitCode })
+  })
+  win.once('closed', () => log.warn('[window-diagnostics]', windowId, 'window-closed'))
   win.loadURL(opts)
   win.webContents.once('dom-ready', () => {
     if (isDev && !userConfig.disableDeveloperTool) {
