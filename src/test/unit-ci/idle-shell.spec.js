@@ -46,6 +46,28 @@ function attach (shell, prompt, ssh = false) {
   return session
 }
 
+test('SSH Expect can resume at a device prompt without allowing shell integration there', async () => {
+  const { hasStartupPrompt } = await moduleReady
+  window.probe = () => ({ exitCode: 0, stdout: '/bin/bash\n' })
+  for (const [prompt, allowed] of [
+    ['admin@ne123> ', true],
+    ['admin@ne123(config)# ', true],
+    ['admin@ne123## ', true],
+    ['admin@ne123 # ', true],
+    ['admin@ne123:# ', true],
+    ['[admin@ne123]# ', true],
+    ['OTP> ', false],
+    ['Password: ', false]
+  ]) {
+    const session = attach('/bin/bash', prompt, true)
+    session.props = { tab: { id: 'test' } }
+    assert.equal(await hasStartupPrompt(session, { afterExpect: true, allowDevicePrompt: true }), allowed, prompt)
+    if (!allowed || prompt === 'admin@ne123(config)# ' || prompt === 'admin@ne123## ') {
+      assert.equal(await hasStartupPrompt(session, { afterExpect: true }), false, prompt)
+    }
+  }
+})
+
 for (const transport of ['ssh', 'telnet', 'serial']) {
   const prompts = ['user@host:~$ ']
   if (transport !== 'ssh') prompts.push('router#', 'switch>', '<HUAWEI>', 'router(config-if)#')

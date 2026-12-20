@@ -33,7 +33,9 @@ describe('Local bookmark', function () {
 
     // Fill in bookmark details
     await client.setValue('.setting-wrap input[id="local-form_title"]', bookmarkTitle)
-    await client.setValue('.setting-wrap textarea[id="local-form_runScripts_0_script"]', 'ls')
+    await client.click('#local-form_runScripts_0_script')
+    await client.setValue('#local-form_runScripts_0_script_editor', 'ls')
+    await client.click('#local-form_title')
 
     // Save and connect
     await client.click('.setting-wrap .ant-btn-primary:visible')

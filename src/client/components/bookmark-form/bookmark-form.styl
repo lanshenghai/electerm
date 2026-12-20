@@ -274,11 +274,6 @@ compact-bookmark-form()
     min-height 36px
   .bf-card
     --bf-columns minmax(0, 1fr)
-  .bf-wide .run-scripts-space
-    flex-direction column
-    align-items stretch
-    :is(.ant-input-number, .ant-select, .ant-space-compact)
-      width 100%
   .bf-wide .ssh-tunnel-directions .ant-radio-button-wrapper
     padding-inline 8px
   .bf-wide .ssh-tunnels-host .ant-space-compact
@@ -308,3 +303,41 @@ compact-bookmark-form()
   .bf-header,
   .bf-actions
     position static
+.run-script-list
+  overflow-x auto
+  padding 2px 2px 8px
+  margin-bottom 8px
+
+.run-script-row
+  display grid
+  grid-template-columns 100px minmax(170px, 2fr) minmax(110px, 1fr) minmax(110px, 1fr) max-content
+  gap 8px
+  align-items center
+  min-width 640px
+  margin-bottom 8px
+  > *
+    min-width 0
+
+.run-script-command
+  .ant-input-number-affix-wrapper,
+  .ant-input-number
+    width 100%
+  .run-script-command-editor
+    grid-column span 2
+
+.run-script-no-type
+  grid-template-columns 100px minmax(160px, 1fr) max-content
+  min-width 400px
+  .run-script-command-editor
+    grid-column auto
+
+.run-script-preview.ant-btn
+  display flex
+  width 100%
+  justify-content space-between
+  text-align left
+  > span:not(.ant-btn-icon)
+    min-width 0
+    overflow hidden
+    text-overflow ellipsis
+    white-space nowrap

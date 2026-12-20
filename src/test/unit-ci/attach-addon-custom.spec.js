@@ -53,6 +53,62 @@ test('Expect finds literal text anywhere in a split, colored prompt', async t =>
   assert.deepEqual(sent, ['yes\r'])
 })
 
+test('the first Expect sees the original CLI prompt before shell integration', async t => {
+  const { queue, addon, sent } = await expectTerminal(t, {
+    runScripts: [{ type: 'expect', prompt: 'admin@.*>', regex: true, response: 'config' }]
+  })
+  queue.term.props.config.showCmdSuggestions = true
+  queue.hasStartupPrompt = async () => false
+  queue.injectShellIntegration = () => assert.fail('shell integration ran in the device CLI')
+  addon.writeToTerminal('admin@ne123> ')
+  queue.runInitScript()
+  await nextTurn()
+  assert.deepEqual(sent, ['config\r'])
+  assert.equal(queue.queue.length, 0)
+})
+
+test('the Command delay after Expect can start immediately or wait for a custom prompt', async t => {
+  for (const waitForNextPrompt of [false, true]) {
+    const { queue, addon, sent } = await expectTerminal(t, {
+      runScripts: [
+        { type: 'expect', prompt: '^Ready[?]$', regex: true, response: 'yes', waitForNextPrompt, nextPrompt: '^Custom!$' },
+        { script: 'next', delay: 100 }
+      ]
+    })
+    const delays = []
+    queue.waitForScriptDelay = async delay => { delays.push(delay) }
+    addon.writeToTerminal('Ready?')
+    queue.runInitScript()
+    await nextTurn()
+    if (waitForNextPrompt) {
+      assert.deepEqual(sent, ['yes\r'])
+      assert.deepEqual(delays, [])
+      addon.writeToTerminal('\r\nCustom!')
+      await nextTurn()
+    }
+    assert.deepEqual(delays, [100])
+    assert.deepEqual(sent, ['yes\r', 'next\r'])
+  }
+})
+
+test('Expect supports regex and literal prompts with case sensitivity disabled', async t => {
+  const { queue, addon, sent } = await expectTerminal(t)
+  for (const [prompt, regex] of [['^device [0-9]+ ready[?]$', true], ['DEVICE 42 READY?', false]]) {
+    const result = queue.runExpectSteps({ prompt, regex, caseSensitive: false, response: 'yes' }, addon, () => {
+      addon.writeToTerminal('\r\nDevice 42 ready?')
+    })
+    assert.equal(await result, true)
+  }
+  assert.deepEqual(sent, ['yes\r', 'yes\r'])
+})
+
+test('Expect rejects an invalid regex before sending the preceding command', async t => {
+  const { queue, addon, sent } = await expectTerminal(t)
+  const step = { prompt: '[', regex: true, response: 'yes', row: 2 }
+  assert.equal(await queue.runExpectSteps(step, addon, () => assert.fail('command sent')), false)
+  assert.deepEqual(sent, [])
+})
+
 test('Expect ignores old text and case mismatches and stops when the user types', async t => {
   const { queue, addon, sent } = await expectTerminal(t)
   addon.writeToTerminal('Ready?')
@@ -258,24 +314,26 @@ test('Expect sees the prompt drawn during cd, but never reuses it for the next s
   assert.deepEqual(sent.slice(1), ['first\r', 'second\r'])
 })
 
-test('Expect sees only the visible prompt after split shell integration confirmation', async t => {
+test('a leading Expect responds before deferred shell integration on a supported shell', async t => {
   const { queue, addon, sent } = await expectTerminal(t, {
     runScripts: [{ type: 'expect', prompt: ']$', response: 'start' }]
   })
   t.mock.timers.enable({ apis: ['setTimeout'] })
   queue.term.props.config.showCmdSuggestions = true
+  queue.hasStartupPrompt = async () => true
   queue.detectRemoteShell = async () => 'bash'
   queue.waitForFirstPrompt = async () => true
   addon.waitForOutputIdle = async () => true
   addon.writeToTerminal('[user@host ~]$ ')
   queue.runInitScript()
   await nextTurn()
+  assert.equal(sent[0], 'start\r')
   assert.equal(addon.outputSuppressed, true)
   addon.writeToTerminal('hidden echo\x1b[2K\x1b]633;P;')
   addon.writeToTerminal('Cwd=/tmp\x07\x1b]633;A\x07\x1b[?2004h[user@host ~]$ \x1b]633;B\x07')
   await nextTurn()
   assert.equal(queue.shellInjected, true)
-  assert.deepEqual(sent.slice(1), ['start\r'])
+  assert.equal(sent.length, 2)
 })
 
 test('the leading Expect cannot reuse discarded echo or a previous connection', async t => {

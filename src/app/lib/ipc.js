@@ -220,7 +220,11 @@ function initIpc () {
   cssBus.configure(payload => broadcastWidgetEvent('widget-css', payload))
   clientAssetEvents.on('change', payload => broadcastWidgetEvent('widget-assets', payload))
   powerMonitor.on('resume', () => {
-    globalState.get('win').webContents.send('power-resume', null)
+    const win = globalState.get('win')
+    log.warn('[window-diagnostics]', win?.id, 'power-resume')
+    if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
+      win.webContents.send('power-resume', null)
+    }
   })
   async function init (documents, documentId) {
     const {

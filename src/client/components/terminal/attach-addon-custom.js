@@ -502,7 +502,7 @@ export default class AttachAddonCustom {
     return this._lastOutputLine.length
   }
 
-  matchesExpectPrompt = (prompt, receivedChars) => {
+  matchesExpectPrompt = (matchesPrompt, receivedChars) => {
     if (this.disposed || this.outputSuppressed || this.socket.readyState !== 1 ||
         this._pendingInputLength || this._pendingInputUnknown || this._outputLineTruncated || !receivedChars) return false
     // The raw line can already be on a different screen than xterm's last
@@ -516,7 +516,8 @@ export default class AttachAddonCustom {
     // styling sequence straddled that boundary.
     const old = raw.slice(0, Math.max(0, raw.length - receivedChars))
     const oldText = promptText(old).text
-    if (!line.slice(oldText.length).includes(prompt)) return false
+    const fresh = line.slice(oldText.length)
+    if (!fresh || !matchesPrompt(fresh)) return false
     // Wait for the final byte before deciding whether a control is harmless.
     return incomplete ? null : true
   }
@@ -665,6 +666,7 @@ export default class AttachAddonCustom {
     const passwordLine = this._passwordPromptLine(str)
     if (passwordLine && !this._passwordPromptDetected) {
       this._passwordPromptDetected = true
+      this.passwordInputStarted = false
       term.parent?.startupQueue?.pauseForPassword(this)
       setTimeout(() => {
         if (this._passwordPromptDetected) this.term?.parent?.onPasswordPromptDetected?.()
@@ -862,6 +864,10 @@ export default class AttachAddonCustom {
     }
     this._lastInputTime = Date.now()
     this._trackPendingInput(data)
+    if (this._passwordPromptDetected && !this.passwordInputStarted && typeof data === 'string' && data) {
+      this.passwordInputStarted = true
+      this.term?.parent?.closeSuggestions?.()
+    }
     // Start echo detection when password prompt is suspected
     if (this._passwordPromptDetected && !this._pendingEchoCheck && !submitsInput(data)) {
       this._pendingEchoCheck = { char: data, time: Date.now() }

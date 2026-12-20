@@ -29,6 +29,7 @@ import {
 } from './ssh-reload-state.js'
 import { getPowerShellSpawnArgs } from '../../common/powershell-integration.js'
 import { isMac, isWin } from '../../common/platform.js'
+import { createExpectMatcher } from './expect-matcher.js'
 
 // Pacing: `settleIdleMs` of silence counts as "the shell is done",
 // `settleTimeoutMs` caps the wait so a script that never returns can not
@@ -274,7 +275,8 @@ export class StartupQueue {
     // When Expect is the first actual step, keep its original warning number
     // but don't let empty placeholders consume the initial prompt.
     const first = scripts.findIndex(step => step.type === 'expect' || step.script)
-    if (scripts[first]?.type === 'expect') {
+    const startsWithExpect = scripts[first]?.type === 'expect'
+    if (startsWithExpect) {
       scripts.splice(0, first)
       scripts[0].useCurrentPrompt = true
     }
@@ -325,7 +327,8 @@ export class StartupQueue {
     this.shellInjected = false
     this.shellType = null
 
-    if (this.canInjectShellIntegration()) {
+    const injectIntegration = this.canInjectShellIntegration()
+    if (injectIntegration && !startsWithExpect) {
       this.queue.push({ type: 'shell_integration' })
     }
 
@@ -341,7 +344,7 @@ export class StartupQueue {
         delay: script.delay || 0,
         // Nothing follows the last one, so waiting for the shell to settle
         // would only add latency.
-        isLast: i === scripts.length - 1,
+        isLast: i === scripts.length - 1 && !(injectIntegration && startsWithExpect),
         execute: (startupWrite = false) => {
           if (script.script && this.addon) {
             this.addon._sendData(script.script + '\r', startupWrite)
@@ -349,6 +352,10 @@ export class StartupQueue {
         }
       })
     })
+
+    if (injectIntegration && startsWithExpect) {
+      this.queue.push({ type: 'shell_integration', requireShellPrompt: true })
+    }
 
     this.start(token)
   }
@@ -374,11 +381,35 @@ export class StartupQueue {
   runExpectSteps = (first, addon, send) => {
     const steps = [first]
     while (this.queue[0]?.type === 'expect') steps.push(this.queue.shift())
+    const last = steps.at(-1)
+    const waitForShell = last.waitForNextPrompt !== false &&
+      this.queue.some(item => !item.requireShellPrompt)
+    let matchesNextPrompt
+    if (waitForShell && last.nextPrompt) {
+      try {
+        if (!isExpectText(last.nextPrompt) || !last.nextPrompt.trim() || last.nextPrompt.length > 1024) {
+          throw new Error('Invalid next prompt')
+        }
+        matchesNextPrompt = createExpectMatcher({ ...last, prompt: last.nextPrompt })
+      } catch {
+        this.logExpect('invalid', { row: last.row, field: 'next prompt' })
+        this.warn?.('Invalid next prompt in Expect step ' + last.row + '. Startup stopped.')
+        return Promise.resolve(false)
+      }
+    }
     // Validate the whole interaction before sending the command that starts it.
-    for (const step of steps) {
-      const validPrompt = isExpectText(step.prompt) && step.prompt.trim() && step.prompt.length <= 1024
+    for (const [index, step] of steps.entries()) {
+      let validPrompt = isExpectText(step.prompt) && step.prompt.trim() && step.prompt.length <= 1024
+      if (validPrompt) {
+        try {
+          steps[index] = { ...step, matchesPrompt: createExpectMatcher(step) }
+        } catch {
+          validPrompt = false
+        }
+      }
       if (validPrompt && isExpectText(step.response)) continue
       const field = validPrompt ? 'response' : 'prompt'
+      this.logExpect('invalid', { row: step.row, field })
       this.warn?.('Invalid ' + field + ' in Expect step ' + step.row + '. Startup stopped.')
       return Promise.resolve(false)
     }
@@ -390,7 +421,8 @@ export class StartupQueue {
         steps,
         phase: 'prompt',
         receivedChars: 0,
-        waitForShell: this.queue.length > 0,
+        waitForShell,
+        matchesNextPrompt,
         finish: (ok) => {
           clearTimeout(timer)
           if (this.expect === state) this.expect = null
@@ -400,12 +432,24 @@ export class StartupQueue {
           clearTimeout(timer)
           timer = setTimeout(() => {
             state.finish(false)
+            this.logExpect('timeout', {
+              row: state.step?.row,
+              phase: state.phase,
+              receivedChars: state.receivedChars,
+              shellProbe: state.phase === 'shell' ? state.shellProbe : undefined
+            })
             const where = state.step ? 'at step ' + state.step.row : 'waiting for the shell'
             this.warn?.('Startup Expect timed out ' + where + '. Remaining startup steps were stopped.')
           }, this.expectTimeoutMs)
         }
       }
       this.expect = state
+      this.logExpect('waiting', {
+        row: first.row,
+        regex: first.regex === true,
+        caseSensitive: first.caseSensitive !== false,
+        currentPromptLength: first.useCurrentPrompt ? addon.currentPromptLength : undefined
+      })
       state.schedule()
       try {
         if (send) {
@@ -422,15 +466,24 @@ export class StartupQueue {
     })
   }
 
+  logExpect = (event, details) => {
+    console.warn('[session-diagnostics] startup-expect ' + JSON.stringify({
+      event,
+      tabId: this.term.props.tab.id,
+      ...details
+    }))
+  }
+
   onExpectOutput = (addon, chars) => {
     const state = this.expect
     if (!state || state.addon !== addon) return
     if (state.phase === 'shell') {
+      state.receivedChars += chars
       state.sawOutput = true
       return
     }
     state.receivedChars += chars
-    const matches = state.step && addon.matchesExpectPrompt(state.step.prompt, state.receivedChars)
+    const matches = state.step && addon.matchesExpectPrompt(state.step.matchesPrompt, state.receivedChars)
     if (state.phase === 'matched') {
       if (matches === false) state.finish(false)
       if (matches && state.resumeResponse) {
@@ -443,7 +496,7 @@ export class StartupQueue {
     state.phase = 'matched'
     const respond = () => {
       if (this.expect !== state) return
-      const current = addon.matchesExpectPrompt(state.step.prompt, state.receivedChars)
+      const current = addon.matchesExpectPrompt(state.step.matchesPrompt, state.receivedChars)
       if (addon !== this.addon || this.isClosed() || current === false) {
         state.finish(false)
         return
@@ -453,6 +506,7 @@ export class StartupQueue {
         return
       }
       const { response } = state.step
+      this.logExpect('matched', { row: state.step.row })
       // A consecutive Expect must already be listening when we send this response.
       state.step = state.steps.shift()
       state.phase = state.step ? 'prompt' : state.waitForShell ? 'shell' : 'done'
@@ -490,6 +544,12 @@ export class StartupQueue {
       return
     }
     if (state && state.addon === addon && state.phase === 'shell' && state.sawOutput) {
+      if (state.matchesNextPrompt) {
+        if (addon.matchesExpectPrompt(state.matchesNextPrompt, state.receivedChars) === true) {
+          state.finish(true)
+        }
+        return
+      }
       if (!this.hasStartupPrompt) return
       if (state.checkingShell) {
         state.recheckShell = true
@@ -497,7 +557,11 @@ export class StartupQueue {
       }
       state.recheckShell = false
       state.checkingShell = true
-      const ready = await this.hasStartupPrompt(this.term, { afterExpect: true }).catch(() => false)
+      const ready = await this.hasStartupPrompt(this.term, {
+        afterExpect: true,
+        allowDevicePrompt: true,
+        onDevicePromptCheck: details => { state.shellProbe = details }
+      }).catch(() => false)
       state.checkingShell = false
       if (ready && this.expect === state && addon === this.addon && !addon.disposed) {
         this.pausedForPassword = null
@@ -571,6 +635,11 @@ export class StartupQueue {
     if (item.type === 'shell_integration') {
       const addon = this.addon
       const token = this.token
+      if (item.requireShellPrompt) {
+        const ready = await this.hasStartupPrompt?.(this.term, { afterExpect: true })
+        if (!ready || this.isClosed() || token !== this.token || addon !== this.addon ||
+            addon.disposed || addon._passwordPromptDetected || this.pausedForPassword) return
+      }
       const result = await this.injectShellIntegration()
       if (this.isClosed() || token !== this.token || addon !== this.addon || addon.disposed) return
       if (result === 'waiting-for-password') {

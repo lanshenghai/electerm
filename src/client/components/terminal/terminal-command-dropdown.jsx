@@ -221,6 +221,7 @@ export default class TerminalCmdSuggestions extends Component {
       cmd: '',
       reverse,
       passwordMode: true,
+      navigated: false,
       selectIndex: 0
     })
   }
@@ -302,13 +303,9 @@ export default class TerminalCmdSuggestions extends Component {
     if (event.key === 'Enter') {
       const item = suggestions[Math.min(this.state.selectIndex, suggestions.length - 1)]
       if (!item) return
+      // Enter submits the terminal's input until the user chooses a row.
+      if (!this.state.navigated) return
       if (!passwordMode) {
-        // Nothing was explicitly selected - no arrows, no hover - so the
-        // highlight is just the default first row. Enter belongs to the
-        // shell: run the typed line as it is. Accepting the suggestion is
-        // what arrow-then-Enter (or a click) is for. The dropdown closes
-        // through the normal '\r' path in the suggestions mixin.
-        if (!this.state.navigated) return
         const terminal = refs.get('term-' + window.store.activeTabId)
         // Prefer the keystroke line when it proves itself: on network gear
         // the rendered row carries an unstripped device prompt (`<HOST>exit`),
@@ -535,13 +532,7 @@ export default class TerminalCmdSuggestions extends Component {
       this.state.selectIndex,
       Math.max(suggestions.length - 1, 0)
     )
-    // The selected look belongs to an explicit selection only (arrow keys
-    // or the pointer): a freshly opened list keeps the first row as a
-    // plain default highlight, because Enter runs the typed line as it is
-    // and wearing the selected look would claim it completes to that row.
-    // Password mode is the exception - Enter always sends the highlighted
-    // password, so its default row is a real selection.
-    const highlightIndex = passwordMode || this.state.navigated
+    const highlightIndex = this.state.navigated
       ? selectIndex
       : -1
     const cls = classnames('terminal-suggestions-wrap', {
@@ -560,7 +551,7 @@ export default class TerminalCmdSuggestions extends Component {
                   index={index}
                   selected={index === highlightIndex}
                   onSelect={this.handleSelect}
-                  onHover={this.handleHover}
+                  onHover={passwordMode ? undefined : this.handleHover}
                   onDelete={this.handleDelete}
                 />
               )

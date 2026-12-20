@@ -342,6 +342,7 @@ export const suggestionsMixin = {
   showPendingPasswordSuggestions () {
     if (
       !this.attachAddon?._passwordPromptDetected ||
+      this.attachAddon.passwordInputStarted ||
       !this.canShowSuggestions() ||
       this.state.sessionStopped ||
       !this.isElementVisible()

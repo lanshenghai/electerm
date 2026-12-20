@@ -138,10 +138,17 @@ exports.createWindow = async function (userConfig) {
   })
   const contents = win.webContents
   const windowId = win.id
-  contents.on('console-message', (_event, details) => {
+  contents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) {
+      log.warn('[window-diagnostics]', windowId, 'navigation-started')
+    }
+  })
+  contents.on('console-message', ({ message }) => {
     const prefix = '[session-diagnostics] '
-    if (details.message?.startsWith(prefix)) {
-      log.warn('[window-diagnostics]', windowId, details.message.slice(prefix.length, prefix.length + 2048))
+    if (message?.startsWith(prefix)) {
+      log.warn('[window-diagnostics]', windowId, message.slice(prefix.length, prefix.length + 2048))
+    } else if (isDev && message?.startsWith('[vite] server connection lost.')) {
+      log.warn('[window-diagnostics]', windowId, 'vite-hmr-disconnected')
     }
   })
   contents.on('did-finish-load', () => {

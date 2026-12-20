@@ -292,12 +292,8 @@ test('returning to a tab restores its pending password picker', async () => {
     await expect(picker).toBeHidden()
     await first.click()
     await expect(picker).toBeVisible()
-    // The password picker's highlight is always a real selection (Enter
-    // sends the highlighted password), so exactly one row wears the
-    // selected look - that is the password Enter will send
     const selectedPasswordRow = page.locator('.terminal-suggestions-wrap .suggestion-item.selected')
-    await expect(selectedPasswordRow).toHaveCount(1)
-    await expect(selectedPasswordRow).toContainText('••••••••')
+    await expect(selectedPasswordRow).toHaveCount(0)
     // B also has a pending prompt, but its suggestion setting is off.
     await page.evaluate(id => window.refs.get('term-' + id).attachAddon.writeToTerminal('\r\nPassword: '), tabB)
     await expect(second.locator('.tab-terminal-feed.password')).toBeVisible()
@@ -305,7 +301,16 @@ test('returning to a tab restores its pending password picker', async () => {
     await expect(picker).toBeHidden()
     await page.keyboard.press('Control+Tab')
     await expect(picker).toBeVisible()
-    await page.locator('.session-current .xterm-helper-textarea').press('Control+c')
+    // Typing after navigating must discard the saved selection.
+    expect(await readKeys(page, 'ArrowDown', 'm', 'y', 'Enter')).toEqual(['m', 'y', '\r'])
+    await expect(picker).toBeHidden()
+    const prompt = () => page.evaluate(id => window.refs.get('term-' + id).attachAddon.writeToTerminal('\r\nPassword: '), tabA)
+    await prompt()
+    await expect(picker).toBeVisible()
+    expect(await readKeys(page, 'Enter')).toEqual(['\r'])
+    await prompt()
+    await expect(picker).toBeVisible()
+    expect(await readKeys(page, 'ArrowDown', 'Enter')).toEqual(['test-only\r'])
     await expect(first.locator('.tab-terminal-feed.password')).toBeHidden()
     await second.click()
     await first.click()
