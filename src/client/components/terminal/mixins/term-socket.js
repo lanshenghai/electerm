@@ -564,10 +564,16 @@ export const socketMixin = {
     if (!shouldCaptureTerminalReloadStateOnReconnect(this.props.tab, this.props.config)) {
       return undefined
     }
+    const screen = this.captureReloadScreen()
+    const cwd = this.cmdAddon?.getCwd() || this.props.tab._reloadState?.cwd || ''
+    return createTerminalReloadState({ cwd, screen })
+  },
+
+  captureReloadScreen (scrollback = this.term?.options.scrollback) {
     let screen = ''
     try {
       screen = this.serializeAddon?.serialize({
-        scrollback: this.term?.options.scrollback,
+        scrollback,
         excludeAltBuffer: true,
         excludeModes: true
       }) || ''
@@ -581,12 +587,11 @@ export const socketMixin = {
     } catch (e) {
       console.warn('Failed to serialize terminal before reload', e)
     }
-    const cwd = this.cmdAddon?.getCwd() || this.props.tab._reloadState?.cwd || ''
-    return createTerminalReloadState({ cwd, screen })
+    return screen
   },
 
   restoreReloadScreen (term) {
-    const screen = this.props.tab._reloadState?.screen
+    const { screen, appendAfterScreen } = this.props.tab._reloadState || {}
     if (!screen) {
       return Promise.resolve()
     }
@@ -595,7 +600,16 @@ export const socketMixin = {
         // The framebuffer has been replayed; do not keep a potentially large
         // duplicate string on the live tab. A later reload serializes afresh.
         delete this.props.tab._reloadState.screen
-        resolve()
+        if (!appendAfterScreen) return resolve()
+        const buffer = term.buffer.active
+        let row = buffer.cursorY
+        for (let i = term.rows - 1; i > row; i--) {
+          if (buffer.getLine(buffer.baseY + i)?.translateToString(true)) {
+            row = i
+            break
+          }
+        }
+        term.write(`\x1b[${row + 1};1H\x1b[0m\r\n`, resolve)
       })
     })
   }

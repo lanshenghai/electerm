@@ -25,11 +25,16 @@ import equal from 'fast-deep-equal'
 export default store => {
   autoRun(() => {
     if (store._config.restoreSessionOnStart) {
-      ls.safeSetItemJSON(startupWorkspaceLsKey, store.getCurrentWorkspaceState())
+      ls.safeSetItemJSON(startupWorkspaceLsKey, store.getCurrentWorkspaceState(true))
     } else {
       window.localStorage.removeItem(startupWorkspaceLsKey)
+      store.saveStartupScreens()
     }
   }).start()
+  window.addEventListener('pagehide', () => store.saveStartupScreens())
+  window.setInterval(() => {
+    if (store._config.restoreSessionOnStart) store.saveStartupScreens()
+  }, 15000)
 
   for (const name of dbNamesForWatch) {
     // ai chat history changes on every streaming tick (200ms polls,

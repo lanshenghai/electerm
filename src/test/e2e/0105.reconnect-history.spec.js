@@ -148,3 +148,46 @@ test('disconnect keeps history and Enter reconnect replays it into the new sessi
     fs.rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('startup restore appends a new SSH session below the saved terminal output', async () => {
+  test.setTimeout(90000)
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'electerm-startup-history-'))
+  const { server, connections, port } = await startServer()
+  const options = isolatedAppOptions(root)
+  options.args[0] = path.resolve(__dirname, 'common/titlebar-app.js')
+  let app = await electron.launch(options)
+  try {
+    const page = await app.firstWindow()
+    await page.waitForFunction(() => window.store?.configLoaded && window.store.activeTabId)
+    await page.evaluate(port => {
+      const store = window.store
+      store.setConfig({ restoreSessionOnStart: true, restoreTerminalSessionOnReload: false, confirmBeforeExit: false })
+      store.addItem({
+        id: 'startup-history-test',
+        title: 'Startup history test',
+        type: 'ssh',
+        host: '127.0.0.1',
+        port,
+        username: 'tester',
+        password: 'test',
+        enableSftp: false
+      }, 'bookmarks')
+      store.onSelectBookmark('startup-history-test')
+    }, port)
+    await page.getByRole('button', { name: 'Trust and Save' }).click({ timeout: 15000 })
+    const oldId = await page.evaluate(() => window.store.activeTabId)
+    await expect.poll(() => screen(page, oldId), { timeout: 20000 }).toContain('OLD-SESSION-CONTENT')
+    await app.close()
+    app = await electron.launch(options)
+    const reopened = await app.firstWindow()
+    await reopened.waitForFunction(() => window.store?.tabs.some(tab => tab.srcId === 'startup-history-test'))
+    const newId = await reopened.evaluate(() => window.store.tabs.find(tab => tab.srcId === 'startup-history-test').id)
+    expect(newId).not.toBe(oldId)
+    await expect.poll(() => screen(reopened, newId), { timeout: 20000 }).toMatch(/OLD-SESSION-CONTENT[\s\S]*MARKER-2/)
+  } finally {
+    await app.close()
+    for (const { client } of connections) client.end()
+    await new Promise(resolve => server.close(resolve))
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})

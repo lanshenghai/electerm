@@ -235,7 +235,7 @@ export default (Store) => {
     const { restoreSessionOnStart, onStartSessions, initDefaultTabOnStart } = store.config
 
     if (restoreSessionOnStart) {
-      store.loadWorkspaceState(safeGetItemJSON(startupWorkspaceLsKey))
+      store.loadWorkspaceState(safeGetItemJSON(startupWorkspaceLsKey), true)
     } else if (typeof onStartSessions === 'string' && onStartSessions) {
       store.loadWorkspace(onStartSessions)
     } else {

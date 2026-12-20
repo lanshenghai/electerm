@@ -52,11 +52,8 @@ export default function Sidebar (props) {
 
   const handleClickOutside = (event) => {
     const { store } = window
-    // Nothing to dismiss when the panel is closed or pinned; also ignore
-    // clicks while typing in an input so the panel is not yanked away
-    // mid-interaction. Read the pin live rather than from the render scope:
-    // this listener is attached once, so a captured value would go stale.
-    if (!store.openedSideBar || (store.pinned && !store.isMobile) || hasActiveInput()) {
+    // Desktop panels stay open. The mobile drawer can dismiss on outside clicks.
+    if (!store.isMobile || !store.openedSideBar || hasActiveInput()) {
       return
     }
     const target = event.target
@@ -73,10 +70,6 @@ export default function Sidebar (props) {
     store.setOpenedSideBar('')
   }
 
-  // One always-on document listener for click-outside dismissal, attached
-  // once. Previously the listener was added/removed from inside the bookmark
-  // click handler, so it leaked when the panel was closed via the ✕ icon and
-  // then instantly re-closed the panel on the next bookmark-icon click.
   useEffect(() => {
     document.addEventListener('click', handleClickOutside)
     return () => {
@@ -121,8 +114,15 @@ export default function Sidebar (props) {
   const settingActive = showSetting && settingTab === settingMap.setting && settingItem.id === 'setting-common'
   const syncActive = showSetting && settingTab === settingMap.setting && settingItem.id === 'setting-sync'
   const themeActive = showSetting && settingTab === settingMap.terminalThemes
-  const bookmarksActive = showSetting && settingTab === settingMap.bookmarks
+  const bookmarksActive = !!openedSideBar
   const widgetsActive = showSetting && settingTab === settingMap.widgets
+  const closeBookmarks = () => {
+    if (store.openedSideBar) store.handleCloseSidebar()
+  }
+  const openTool = action => () => {
+    closeBookmarks()
+    action()
+  }
   const sideProps = openedSideBar
     ? {
         className: 'sidebar-list',
@@ -148,11 +148,12 @@ export default function Sidebar (props) {
         <LeftSidebarIcons
           iconIds={leftSideBarIcons}
           handleClickBookmark={handleClickBookmark}
-          onNewSsh={onNewSsh}
-          openSetting={openSetting}
-          openSettingSync={openSettingSync}
-          openTerminalThemes={openTerminalThemes}
-          openWidgetsModal={openWidgetsModal}
+          onNewSsh={openTool(onNewSsh)}
+          openSetting={openTool(openSetting)}
+          openSettingSync={openTool(openSettingSync)}
+          openTerminalThemes={openTool(openTerminalThemes)}
+          openWidgetsModal={openTool(widgetsActive ? store.hideSettingModal : openWidgetsModal)}
+          closeBookmarks={closeBookmarks}
           bookmarksActive={bookmarksActive}
           themeActive={themeActive}
           settingActive={settingActive}
@@ -161,24 +162,7 @@ export default function Sidebar (props) {
           isSyncingSetting={isSyncingSetting}
           widgetInstancesLength={widgetInstancesLength}
         />
-        <TransferList />
-        <SideIcon
-          title={e('about')}
-          active={showInfoModal}
-        >
-          <InfoCircleOutlined
-            className='iblock font16 control-icon open-about-icon'
-            onClick={openAbout}
-          />
-        </SideIcon>
-        <SideIcon
-          title={e('hide')}
-        >
-          <MenuFoldOutlined
-            className='iblock font16 control-icon hide-sidebar-icon'
-            onClick={handleToggleSidebar}
-          />
-        </SideIcon>
+        <TransferList onOpen={closeBookmarks} />
         {
           Math.round((zoom ?? 1) * 100) !== 100
             ? (
@@ -212,6 +196,27 @@ export default function Sidebar (props) {
               )
             : null
         }
+        <div className='sidebar-bar-utilities'>
+          <SideIcon
+            title={e('about')}
+          >
+            <InfoCircleOutlined
+              className='iblock font16 control-icon open-about-icon'
+              onClick={openTool(() => {
+                if (showInfoModal) store.showInfoModal = false
+                else openAbout()
+              })}
+            />
+          </SideIcon>
+          <SideIcon
+            title={e('hide')}
+          >
+            <MenuFoldOutlined
+              className='iblock font16 control-icon hide-sidebar-icon'
+              onClick={handleToggleSidebar}
+            />
+          </SideIcon>
+        </div>
       </div>
       <SidePanel
         sideProps={sideProps}

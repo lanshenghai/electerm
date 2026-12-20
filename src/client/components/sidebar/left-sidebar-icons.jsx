@@ -18,6 +18,7 @@ import {
   ThunderboltOutlined
 } from '@ant-design/icons'
 import { Badge, Popover } from 'antd'
+import { useState } from 'react'
 import SideIcon from './side-icon'
 import QuickConnect from '../tabs/quick-connect'
 import { settingMap } from '../../common/constants'
@@ -34,6 +35,7 @@ export default function LeftSidebarIcons (props) {
     openSettingSync,
     openTerminalThemes,
     openWidgetsModal,
+    closeBookmarks,
     bookmarksActive,
     themeActive,
     settingActive,
@@ -44,6 +46,7 @@ export default function LeftSidebarIcons (props) {
   } = props
 
   const ids = normalizeLeftSideBarIcons(iconIds)
+  const [quickConnectOpen, setQuickConnectOpen] = useState(false)
 
   const registry = {
     newBookmark: (
@@ -63,13 +66,21 @@ export default function LeftSidebarIcons (props) {
         content={<QuickConnect inputOnly />}
         trigger='click'
         placement='right'
+        open={quickConnectOpen}
+        onOpenChange={open => {
+          if (open) closeBookmarks()
+          setQuickConnectOpen(open)
+        }}
       >
-        <div
-          className='control-icon-wrap'
+        <button
+          type='button'
+          className={`control-icon-wrap${quickConnectOpen ? ' active' : ''}`}
           title={e('quickConnect')}
+          aria-label={e('quickConnect')}
+          aria-expanded={quickConnectOpen}
         >
           <ThunderboltOutlined className='font20 iblock control-icon' />
-        </div>
+        </button>
       </Popover>
     ),
     bookmarks: (
@@ -77,10 +88,11 @@ export default function LeftSidebarIcons (props) {
         key='bookmarks'
         title={e(settingMap.bookmarks)}
         active={bookmarksActive}
+        className='bookmark-sidebar-toggle'
+        onClick={handleClickBookmark}
       >
         <BookOutlined
-          onClick={handleClickBookmark}
-          className='font20 iblock control-icon bookmark-sidebar-toggle'
+          className='font20 iblock control-icon'
         />
       </SideIcon>
     ),

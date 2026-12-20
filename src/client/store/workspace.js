@@ -8,12 +8,18 @@ import {
 } from '../common/constants'
 import getInitItem from '../common/init-setting-item'
 import generate from '../common/uid'
+import { termLSPrefix, safeGetItemJSON, safeSetItemOnce } from '../common/safe-local-storage.js'
+import { refs } from '../components/common/ref.js'
+import { isRestorableTerminalTab } from '../components/terminal/ssh-reload-state.js'
+
+const startupScreenPrefix = termLSPrefix + 'startup:'
+const maxStartupScreenLength = 256 * 1024
 
 export default Store => {
   /**
    * Get current workspace state (layout + tabs for each batch)
    */
-  Store.prototype.getCurrentWorkspaceState = function () {
+  Store.prototype.getCurrentWorkspaceState = function (startup = false) {
     const { store } = window
     const { layout, tabs } = store
     // Group tabs by batch and get bookmark srcIds
@@ -27,13 +33,41 @@ export default Store => {
       if (tab.srcId) {
         tabsByBatch[batch].push({
           srcId: tab.srcId,
-          sshSftpSplitView: tab.sshSftpSplitView
+          sshSftpSplitView: tab.sshSftpSplitView,
+          ...(startup && isRestorableTerminalTab(tab) && { startupScreenId: tab.id })
         })
       }
     }
     return {
       layout,
       tabsByBatch
+    }
+  }
+
+  Store.prototype.saveStartupScreens = function () {
+    const { store } = window
+    const keep = new Set()
+    if (store._config.restoreSessionOnStart) {
+      for (const tab of store.tabs) {
+        if (!tab.srcId || !isRestorableTerminalTab(tab) || tab.enableSsh === false) continue
+        keep.add(startupScreenPrefix + tab.id)
+      }
+    }
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith(startupScreenPrefix) && !keep.has(key)) window.localStorage.removeItem(key)
+    }
+    for (const tab of store.tabs) {
+      const key = startupScreenPrefix + tab.id
+      if (!keep.has(key)) continue
+      const terminal = refs.get(`term-${tab.id}`)
+      let screen = terminal?.captureReloadScreen(1000) || tab._reloadState?.screen
+      if (screen?.length > maxStartupScreenLength) screen = terminal?.captureReloadScreen(100)
+      if (!screen || screen.length > maxStartupScreenLength) continue
+      try {
+        safeSetItemOnce(key, JSON.stringify({ screen }))
+      } catch {
+        // Leave the previous snapshot intact when local storage is full.
+      }
     }
   }
 
@@ -69,7 +103,7 @@ export default Store => {
     store.loadWorkspaceState(workspace)
   }
 
-  Store.prototype.loadWorkspaceState = function (workspace) {
+  Store.prototype.loadWorkspaceState = function (workspace, startup = false) {
     const { store } = window
     if (!workspace || !Object.hasOwn(splitConfig, workspace.layout) || !workspace.tabsByBatch) {
       return
@@ -87,7 +121,13 @@ export default Store => {
       if (!Array.isArray(tabInfos)) continue
       for (const tabInfo of tabInfos) {
         if (tabInfo?.srcId) {
-          store.onSelectBookmark(tabInfo.srcId, batch, tabInfo.sshSftpSplitView)
+          const screen = startup && tabInfo.startupScreenId
+            ? safeGetItemJSON(startupScreenPrefix + tabInfo.startupScreenId)?.screen
+            : undefined
+          const reloadState = typeof screen === 'string' && screen.length <= maxStartupScreenLength
+            ? { screen, appendAfterScreen: true }
+            : undefined
+          store.onSelectBookmark(tabInfo.srcId, batch, tabInfo.sshSftpSplitView, reloadState)
         }
       }
     }

@@ -6,6 +6,7 @@ export default function SideIcon (props) {
     className,
     title = '',
     active,
+    onClick,
     children
   } = props
   if (show === false) {
@@ -14,6 +15,20 @@ export default function SideIcon (props) {
   const cls = classNames(className, 'control-icon-wrap', {
     active
   })
+  if (onClick) {
+    return (
+      <button
+        type='button'
+        className={cls}
+        title={title}
+        aria-label={title}
+        aria-expanded={active}
+        onClick={onClick}
+      >
+        {children}
+      </button>
+    )
+  }
   return (
     <div
       className={cls}

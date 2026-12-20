@@ -12,7 +12,7 @@ import './transfer.styl'
 
 const e = window.translate
 
-export default auto(function TransferList () {
+export default auto(function TransferList ({ onOpen }) {
   const fileTransfers = useContext(TransferContext)
   // click to toggle: the popover is controlled so the icon opens *and*
   // closes it, and so the modal's own close button can dismiss it. The old
@@ -39,11 +39,14 @@ export default auto(function TransferList () {
     content: <TransferModal onClose={() => setOpen(false)} />,
     trigger: 'click',
     open,
-    onOpenChange: setOpen
+    onOpenChange: open => {
+      if (open) onOpen?.()
+      setOpen(open)
+    }
   }
   return (
     <div
-      className='control-icon-wrap'
+      className={`control-icon-wrap${open ? ' active' : ''}`}
       title={e('fileTransfers')}
     >
       <Popover

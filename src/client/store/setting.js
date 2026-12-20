@@ -62,7 +62,7 @@ export default Store => {
     delete window.openTabBatch
   }
 
-  Store.prototype.onSelectBookmark = function (id, batch, sshSftpSplitView) {
+  Store.prototype.onSelectBookmark = function (id, batch, sshSftpSplitView, reloadState) {
     const { store } = window
     const bookmarks = store.bookmarks
     const item = copy(
@@ -77,6 +77,7 @@ export default Store => {
       srcId: item.id,
       ...newTerm(true, true),
       ...(sshSftpSplitView !== undefined && { sshSftpSplitView }),
+      ...(reloadState && { _reloadState: reloadState }),
       batch: batch ?? window.openTabBatch ?? store.currentLayoutBatch
     })
 
@@ -102,7 +103,7 @@ export default Store => {
     const { store } = window
     if (
       store.settingTab === settingMap.setting &&
-      store.settingItem.id === settingList()[0].id &&
+      store.settingItem.id === settingSyncId &&
       store.showModal === modals.setting
     ) {
       return store.hideSettingModal()

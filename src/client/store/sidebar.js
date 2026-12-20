@@ -19,20 +19,16 @@ export default Store => {
     store.expandedKeys = []
   }
 
-  // Single entry point for opening/closing the left side panel from the
-  // sidebar icons. The panel is a toggle: call again to close. It also
-  // re-centers the pin behaviour so every open/close transition goes
-  // through this one method.
   Store.prototype.openLeftSidePanel = function (field = 'bookmarks') {
     const { store } = window
-    // A pinned panel is already open, so there is nothing to toggle — except
-    // on mobile, where pinning is not a reachable mode (no pin control) and
-    // the panel is a full-width overlay. Honouring a stale desktop pin here
-    // would leave the bookmark button dead on arrival.
-    if (store.pinned && !store.isMobile) {
-      return
+    if (store.openedSideBar === field) {
+      return store.handleCloseSidebar()
     }
-    store.setOpenedSideBar(store.openedSideBar ? '' : field)
+    if (!store.isMobile && !store.pinned) {
+      ls.setItem(sidebarPinnedKey, 'true')
+      store.pinned = true
+    }
+    store.setOpenedSideBar(field)
   }
 
   Store.prototype.handlePin = function (pinned) {
