@@ -24,7 +24,7 @@ import { pick } from 'lodash-es'
 import Input from '../common/input-auto-focus'
 import formatSshTunnel, { sshTunnelStatusText } from '../../common/format-ssh-tunnel'
 import { statusMap } from '../../common/constants'
-import createName, { createTitleTag } from '../../common/create-title'
+import { createTabTitle, createTitleTag } from '../../common/create-title'
 import { getOscTitle } from '../../common/osc-title.js'
 import { addClass, removeClass } from '../../common/class'
 import isDark from '../../common/is-color-dark'
@@ -585,7 +585,7 @@ class Tab extends Component {
       },
       status
     )
-    const title = createName(tab)
+    const title = createTabTitle(tab)
     const oscTitle = getOscTitle(tab, config?.useTerminalControlledTitle, config?.hideIP)
     const tooltipLabel = oscTitle
       ? <><div className='tab-osc-tooltip'><bdi>{oscTitle}</bdi></div>{title}</>

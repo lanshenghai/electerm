@@ -3,6 +3,7 @@
  */
 
 import {
+  settingMap,
   terminalLocalType
 } from './constants'
 import ItemIcon from '../components/common/item-icon.jsx'
@@ -57,6 +58,11 @@ export default function createTitle (res, hide = true, config = window.store.con
     f = `[${type}]${f}`
   }
   return f || e(terminalLocalType)
+}
+
+export function createTabTitle (tab) {
+  const bookmarkTitle = tab?.from === settingMap.bookmarks && String(tab.title ?? '').trim()
+  return bookmarkTitle || createTitle(tab)
 }
 
 /**

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Input, Popover } from 'antd'
 import { CloseOutlined, UnorderedListOutlined } from '@ant-design/icons'
-import createTitle from '../../common/create-title'
+import createTitle, { createTabTitle } from '../../common/create-title'
 
 const e = window.translate
 
@@ -21,9 +21,9 @@ export default function SessionList ({ tabs, config, batch, isMobile }) {
   }
 
   const rows = tabs.map(tab => {
-    const title = createTitle(tab)
+    const title = createTabTitle(tab)
     const label = config?.disableTabIndex ? title : `${tab.tabCount}. ${title}`
-    if (!label.toLowerCase().includes(search)) return null
+    if (!label.toLowerCase().includes(search) && !createTitle(tab).toLowerCase().includes(search)) return null
     return (
       <div className='session-list-row' key={tab.id}>
         <button type='button' className='session-list-title' title={label} onClick={() => selectTab(tab.id)}>

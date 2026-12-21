@@ -16,7 +16,7 @@ test('bookmark edit sub-window stays in the main area and follows its tab', asyn
     extendClient(page, app)
     await page.waitForFunction(() => window.store?.configLoaded)
     // pin the language so the test is hermetic on any machine locale
-    await page.evaluate(() => window.store.setConfig({ language: 'en_us' }))
+    await page.evaluate(() => window.store.setConfig({ language: 'en_us', onlyShowTitleInTab: false }))
     await page.waitForFunction(() => window.store.tabs.length && window.store.activeTabId)
 
     const otherTabId = await page.evaluate(() => window.store.activeTabId)
@@ -35,7 +35,14 @@ test('bookmark edit sub-window stays in the main area and follows its tab', asyn
         enableSftp: false
       }, 'bookmarks')
       const group = window.store.bookmarkGroups.find(group => group.id === 'default')
-      group.bookmarkIds.push('panel-bm-1')
+      window.store.addItem({
+        id: 'panel-bm-untitled',
+        type: 'ssh',
+        host: '192.0.2.42',
+        port: 22,
+        username: 'untitled'
+      }, 'bookmarks')
+      group.bookmarkIds.push('panel-bm-1', 'panel-bm-untitled')
       return window.store.onSelectBookmark('panel-bm-1')
     })
     expect(tabId).toBeTruthy()
@@ -57,6 +64,9 @@ test('bookmark edit sub-window stays in the main area and follows its tab', asyn
     })
     const sidebar = page.locator('.sidebar-panel-bookmarks')
     const bookmarkRow = sidebar.locator('.tree-list-row:has(.tree-item[data-item-id="panel-bm-1"])')
+    await expect(bookmarkRow.locator('.tree-item-title .elli')).toHaveText('Panel bookmark')
+    const untitledRow = sidebar.locator('.tree-item[data-item-id="panel-bm-untitled"]')
+    await expect(untitledRow.locator('.tree-item-title .elli')).toHaveText('untitled@192.0.2.42:22')
     await bookmarkRow.hover()
     await bookmarkRow.locator('.edit-icon').click()
     await expect(sidebar).toBeVisible()
@@ -100,6 +110,7 @@ test('bookmark edit sub-window stays in the main area and follows its tab', asyn
     expect(coversToolbar).equal(false)
 
     const sessionTab = page.locator(`.tabs .tab[data-id="${tabId}"]`)
+    await expect(sessionTab.locator('.tab-title-text')).toHaveText('Panel bookmark')
     const otherTab = page.locator(`.tabs .tab[data-id="${otherTabId}"]`)
     const title = panel.locator('input[id$="_title"]')
     await expect(title).toHaveValue('Panel bookmark')
