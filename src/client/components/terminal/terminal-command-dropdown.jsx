@@ -291,10 +291,23 @@ export default class TerminalCmdSuggestions extends Component {
       event.preventDefault()
       event.stopPropagation()
       const max = suggestions.length - 1
+      const down = event.key === 'ArrowDown'
+      // A freshly opened list highlights nothing (Enter runs the typed line
+      // as it is), so the first arrow has to land on a real row: Down
+      // starts at the first item, Up at the last. Stepping from the
+      // unselected state with `selectIndex + 1` would skip row 0 entirely.
+      let selectIndex = this.state.selectIndex;
+      if (this.state.navigated) {
+        if (down) {
+          selectIndex = Math.min(selectIndex + 1, max)
+        } else {
+          selectIndex = Math.max(selectIndex - 1, 0)
+        }
+      }else{
+        selectIndex = down ? 0 : max
+      }
       this.setState({
-        selectIndex: event.key === 'ArrowDown'
-          ? Math.min(this.state.selectIndex + 1, max)
-          : Math.max(this.state.selectIndex - 1, 0),
+        selectIndex,
         // Moving the highlight is an explicit selection: Enter will act on it
         navigated: true
       })

@@ -256,14 +256,18 @@ describe('Terminal Suggestions Dropdown', function () {
     // keep the history clean for a re-run: the executed line would
     // otherwise match its own query as an exact hit next time
     await client.evaluate(() => window.store.deleteCmdHistory('echo qq'))
-    // ---- Phase 2: an explicit selection still accepts - ArrowDown moves
-    // the highlight off the first row and Enter completes to it
+    // ---- Phase 2: an explicit selection still accepts - the first
+    // ArrowDown lands on the first row (it must not skip over it) and a
+    // second press moves to the second; Enter completes to the highlight
     await client.keyboard.type('echo zz')
     await delay(400)
     await expect(dropdown).toBeVisible()
     await client.keyboard.press('ArrowDown')
     // Moving the highlight is an explicit selection: exactly one row wears
-    // the selected look - the entry Enter will act on
+    // the selected look - the first item, not the second
+    await expect(dropdown.locator('.suggestion-item.selected')).toHaveCount(1)
+    await expect(dropdown.locator('.suggestion-item').nth(0)).toHaveClass(/selected/)
+    await client.keyboard.press('ArrowDown')
     await expect(dropdown.locator('.suggestion-item.selected')).toHaveCount(1)
     await expect(dropdown.locator('.suggestion-item').nth(1)).toHaveClass(/selected/)
     await client.keyboard.press('Enter')
