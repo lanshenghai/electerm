@@ -1,5 +1,4 @@
 import {
-  BgColorsOutlined,
   CloseOutlined,
   CopyOutlined,
   DeleteOutlined,
@@ -155,14 +154,9 @@ export default function TreeItemOp (props) {
             label: e('openAll'),
             onClick: handleOpenAll
           }, {
-            key: 'rename-tree',
+            key: 'edit-tree',
             icon: <EditOutlined />,
-            label: e('rename'),
-            onClick: ({ domEvent }) => handleEditItem(domEvent)
-          }, {
-            key: 'edit-appearance-tree',
-            icon: <BgColorsOutlined />,
-            label: `${e('edit')} ${e('icon')} / ${e('color')}`,
+            label: e('edit'),
             onClick: ({ domEvent }) => editItem(domEvent, item, isGroup, true)
           }, !isDefaultGroup && {
             key: 'delete-group',

@@ -4,10 +4,34 @@ import TreeListItem from './tree-list-item'
 import TreeItemOp from './tree-item-op'
 import {
   isTreeIndentCapped,
+  treeIndentSteps,
+  treeLevelIndent,
   treeGroupPaddingPx,
   treeIndentPx
 } from './tree-list-layout'
 import createName from '../../common/create-title'
+
+function TreeGuideLines ({ depth, isGroup }) {
+  // A group row starts a new branch, so it should only show ancestor guides.
+  // Its own guide is drawn by the visible child rows; otherwise sibling root
+  // groups visually merge into one continuous vertical line.
+  const count = treeIndentSteps(isGroup ? depth - 1 : depth)
+  if (!count) {
+    return null
+  }
+
+  return (
+    <div className='tree-list-guide-lines'>
+      {Array.from({ length: count }, (_, index) => (
+        <span
+          className='tree-list-guide-line'
+          key={index}
+          style={{ left: index * treeLevelIndent + treeLevelIndent / 2 }}
+        />
+      ))}
+    </div>
+  )
+}
 
 // memoized: VirtualTreeList re-renders every scroll frame and re-invokes
 // renderItem for the whole visible window; without memo each row (including
@@ -90,6 +114,7 @@ function TreeListRow (props) {
         className={`tree-list-row${isHidden ? ' is-hidden' : ''}`}
         style={{ paddingLeft: treeIndentPx(depth) }}
       >
+        <TreeGuideLines depth={depth} isGroup={isGroup} />
         <TreeListItem {...itemProps} />
         <TreeItemOp
           item={item}
@@ -114,6 +139,7 @@ function TreeListRow (props) {
       className={`tree-list-row${isHidden ? ' is-hidden' : ''}`}
       style={{ paddingLeft: groupPadding }}
     >
+      <TreeGuideLines depth={depth} isGroup={isGroup} />
       <div className='tree-list-row-group'>
         <TreeExpander
           level={parentId}
