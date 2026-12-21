@@ -66,7 +66,12 @@ export default Store => {
   }
 
   Store.prototype.setTabs = function (list) {
-    window.store.tabs = list
+    const { store } = window
+    const tabIds = new Set(list.map(tab => tab.id))
+    for (const id of Object.keys(store.bookmarkEditors)) {
+      if (id && !tabIds.has(id)) store.hideBookmarkEditPanel(id)
+    }
+    store.tabs = list
   }
 
   Store.prototype.delTab = function (id) {
@@ -95,6 +100,7 @@ export default Store => {
         }
 
         tabs.splice(i, 1)
+        store.hideBookmarkEditPanel(closingTab.id)
       }
     }
   }
@@ -143,6 +149,7 @@ export default Store => {
 
     // Remove old tab
     tabs.splice(index, 1)
+    store.hideBookmarkEditPanel(tabId)
 
     // Update active tab id synchronously (same as addTab) so the new tab's
     // container is already visible (display:block) by the time its Terminal
@@ -247,6 +254,7 @@ export default Store => {
           store[`activeTabId${currentBatch}`] = id
         }
         tabs.splice(i, 1)
+        store.hideBookmarkEditPanel(tab.id)
       }
     }
   }
@@ -304,6 +312,7 @@ export default Store => {
       // the delay ends
       for (const id of removedIds) {
         window.store.stopQuickCommand(id)
+        window.store.hideBookmarkEditPanel(id)
       }
       // keep what was recorded in a closed tab, the user can still save it
       if (removedIds.includes(window.store.qmRecording?.tabId)) {

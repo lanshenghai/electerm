@@ -156,6 +156,7 @@ export default () => {
     showModal: 0,
     // mobile settings view: 'menu' (left col list, default) or 'content' (right col)
     settingMobileView: 'menu',
+    bookmarkEditors: {},
 
     // setting sync related
     autoSyncReady: false,

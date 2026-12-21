@@ -1,7 +1,7 @@
 /**
- * Side panel chrome follows isMobile on both sides:
+ * Side panel geometry follows isMobile:
  *
- * - the pin control is desktop-only (on mobile a panel spans the viewport, so
+ * - the right pin control is desktop-only (on mobile a panel spans the viewport, so
  *   there is nothing to dock beside and no room for the extra control), and a
  *   pin persisted from a desktop session must not survive into that mode — it
  *   is not reachable (no control) and would otherwise leave a mode the user
@@ -40,7 +40,7 @@ test('panel pin and drawer behaviour follow isMobile', async () => {
     const probe = () => page.evaluate(() => ({
       isMobile: window.store.isMobile,
       rootClasses: document.querySelector('.is-mobile, .is-desktop').className,
-      leftPin: document.querySelectorAll('.sidebar-pin-top .anticon-pushpin').length,
+      leftPin: document.querySelectorAll('.bookmarks-panel .anticon-pushpin').length,
       rightPin: document.querySelectorAll('.right-side-panel .anticon-pushpin').length
     }))
 
@@ -107,14 +107,14 @@ test('panel pin and drawer behaviour follow isMobile', async () => {
       assert.equal(bounds.sidebarColor, bounds.mainColor)
     }
 
-    // --- desktop: both pins present, panels behave as overlay then dock
+    // --- desktop: only the right pin is shown, panels behave as overlay then dock
     await page.setViewportSize({ width: 1200, height: 800 })
     await page.waitForFunction(() => window.store.width === 1200)
     await openPanels()
-    await page.waitForSelector('.sidebar-pin-top')
+    await page.waitForSelector('.sidebar-panel-tabs')
     const desktop = await probe()
     assert.equal(desktop.isMobile, false)
-    assert.equal(desktop.leftPin, 1)
+    assert.equal(desktop.leftPin, 0)
     assert.equal(desktop.rightPin, 1)
     assert.ok(desktop.rootClasses.includes('is-desktop'))
     // desktop keeps both resize handles and the stored widths: the left panel
@@ -145,7 +145,7 @@ test('panel pin and drawer behaviour follow isMobile', async () => {
     // --- mobile: no pin in either panel, and the dock mode is inert
     await page.setViewportSize({ width: 375, height: 800 })
     await page.waitForFunction(() => window.store.width === 375)
-    await page.waitForFunction(() => document.querySelector('.sidebar-pin-top .anticon-pushpin') === null)
+    await page.waitForFunction(() => document.querySelector('.right-side-panel .anticon-pushpin') === null)
     const mobile = await probe()
     assert.equal(mobile.isMobile, true)
     assert.equal(mobile.leftPin, 0)
@@ -208,7 +208,7 @@ test('panel pin and drawer behaviour follow isMobile', async () => {
       out.afterOpen = window.store.openedSideBar
       // the panel is a toggle: the second call closes it again instead of
       // returning early because of the stale pin
-      window.store.openLeftSidePanel('history')
+      window.store.openLeftSidePanel('bookmarks')
       out.afterSecondCall = window.store.openedSideBar
       window.store.openLeftSidePanel('history')
       out.afterThirdCall = window.store.openedSideBar
@@ -225,16 +225,16 @@ test('panel pin and drawer behaviour follow isMobile', async () => {
     assert.equal(stalePin.footerLeft, 44)
     assert.equal(stalePin.pins, 0)
 
-    // --- back to desktop: the pin controls return, the widths survived the
+    // --- back to desktop: the right pin control returns, the widths survived the
     // mobile session, and the persisted pin re-applies — the right panel is a
     // full-height dock again (top 0 / bottom 0) rather than an overlay
     await page.setViewportSize({ width: 1200, height: 800 })
     await page.waitForFunction(() => window.store.isMobile === false)
-    await page.waitForFunction(() => document.querySelector('.sidebar-pin-top .anticon-pushpin') !== null)
+    await page.waitForFunction(() => document.querySelector('.right-side-panel .anticon-pushpin') !== null)
     const back = await probe()
-    assert.equal(back.leftPin, 1)
+    assert.equal(back.leftPin, 0)
     assert.equal(back.rightPin, 1)
-    assert.ok(back.rootClasses.includes('pinned'))
+    assert.ok(!back.rootClasses.includes('pinned'))
     assert.deepEqual(await drawer(), {
       viewport: 1200,
       left: { left: 43, top: 36, width: 300, height: 764 },

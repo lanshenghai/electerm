@@ -31,7 +31,7 @@ export default function BookmarkPanel (props) {
   return (
     <div className='sidebar-panel-bookmarks' ref={bookmarksPanelRef} onScroll={handleScroll}>
       <div className='pd2l sidebar-inner'>
-        <BookmarkSelect store={store} from='sidebar' />
+        <BookmarkSelect store={store} from='sidebar' onOpenBookmarks={props.onOpenBookmarks} />
       </div>
     </div>
   )

@@ -1,5 +1,6 @@
 import { Component } from 'manate/react/class-components'
 import Session from './session.jsx'
+import BookmarkEditPanel from '../bookmark-form/edit-panel'
 
 import { pick } from 'lodash-es'
 import classNames from 'classnames'
@@ -65,7 +66,11 @@ export default class Sessions extends Component {
         style: this.computeSessionStyle(batch),
         className: cls
       }
+      const store = window.store
+      const bookmark = store.bookmarkEditors[id]
+      const editingBookmark = !!bookmark && id === activeTabId
       const sessProps = {
+        editingBookmark,
         activeTabId,
         layout: this.props.layout,
         tab,
@@ -96,6 +101,15 @@ export default class Sessions extends Component {
           <Session
             {...sessProps}
           />
+          {bookmark && (
+            <BookmarkEditPanel
+              store={store}
+              item={bookmark}
+              tabId={id}
+              tabsHeight={this.props.tabsHeight}
+              visible={editingBookmark}
+            />
+          )}
         </div>
       )
     })

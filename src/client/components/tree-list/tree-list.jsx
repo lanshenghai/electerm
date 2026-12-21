@@ -365,7 +365,12 @@ export default class ItemListTree extends Component {
   }
 
   handleNewBookmark = () => {
-    this.props.onClickItem(getInitItem([], settingMap.bookmarks))
+    const { onNewBookmark, onClickItem } = this.props
+    if (onNewBookmark) {
+      onNewBookmark()
+    } else {
+      onClickItem(getInitItem([], settingMap.bookmarks))
+    }
   }
 
   handleSubmit = () => {
@@ -750,7 +755,8 @@ export default class ItemListTree extends Component {
         bookmarkGroupSubParentId: ''
       })
     } else {
-      window.store.openBookmarkEdit(item)
+      const openEdit = this.props.onEditBookmark || window.store.openBookmarkEdit
+      openEdit(item)
     }
   }
 
@@ -1189,10 +1195,6 @@ export default class ItemListTree extends Component {
     return <TreeListEditorOverlay editor={editor} />
   }
 
-  handleExport = () => {
-    document.querySelector('.download-bookmark-icon')?.click()
-  }
-
   handleSshConfigs = () => {
     window.store.showSshConfigModal = true
   }
@@ -1202,7 +1204,9 @@ export default class ItemListTree extends Component {
       <NewButtonsGroup
         onNewBookmark={this.handleNewBookmark}
         onNewBookmarkGroup={this.handleNewBookmarkGroup}
-        onExport={this.handleExport}
+        onBulkEdit={this.props.onBulkEdit}
+        onOpenBookmarks={this.props.onOpenBookmarks}
+        compact={this.props.staticList}
         onSshConfigs={this.handleSshConfigs}
         bookmarkGroups={this.props.bookmarkGroups}
         bookmarks={this.props.bookmarks}
@@ -1222,6 +1226,7 @@ export default class ItemListTree extends Component {
     const {
       type,
       staticList,
+      showBookmarkToolbar,
       listStyle = {}
     } = this.props
     const { rows } = this.getVisibleTreeData()
@@ -1230,9 +1235,7 @@ export default class ItemListTree extends Component {
       <div className={`tree-list item-type-${type}`}>
         <div className='tree-list-header'>
           {
-            staticList
-              ? null
-              : this.renderNewButtons()
+            (!staticList || showBookmarkToolbar) && this.renderNewButtons()
           }
           {
             this.renderSearch()

@@ -343,7 +343,8 @@ export const socketMixin = {
     if (!item) {
       return
     }
-    window.store.openBookmarkEdit(item)
+    // sub-window bound to the failed session's tab
+    window.store.openBookmarkEditPanel(item, this.props.tab.id)
   },
 
   initSocketEvents () {

@@ -43,6 +43,31 @@ export default Store => {
     store.settingMobileView = 'content'
   }
 
+  Store.prototype.openBookmarkEditPanel = function (item, tabId) {
+    const { store } = window
+    if (store.isSecondInstance) {
+      return message.warning(
+        e('sencondInstanceTip')
+      )
+    }
+    const tab = store.tabs.find(tab => tab.id === tabId)
+    if (!tab && (tabId || store.tabs.length)) {
+      return
+    }
+    if (tab) {
+      store.clickTab(tabId, tab.batch ?? 0)
+      store.blur()
+    }
+    if (store.bookmarkEditors[tabId]?.id !== item.id) {
+      store.bookmarkEditors[tabId] = item
+    }
+  }
+
+  Store.prototype.hideBookmarkEditPanel = function (tabId) {
+    const { store } = window
+    delete store.bookmarkEditors[tabId]
+  }
+
   Store.prototype.handleOpenQuickCommandsSetting = function () {
     const { store } = window
     store.storeAssign({

@@ -397,7 +397,8 @@ class Tab extends Component {
     if (!item) {
       return
     }
-    window.store.openBookmarkEdit(item)
+    // sub-window bound to this session's tab (VS Code settings-like)
+    window.store.openBookmarkEditPanel(item, this.props.tab.id)
   }
 
   renderContext = () => {

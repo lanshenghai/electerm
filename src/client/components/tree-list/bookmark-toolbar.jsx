@@ -5,7 +5,10 @@ import {
   ExportOutlined,
   CodeOutlined,
   MenuOutlined,
-  EditOutlined
+  EditOutlined,
+  ArrowsAltOutlined,
+  ShrinkOutlined,
+  SelectOutlined
 } from '@ant-design/icons'
 import { Button, Space, Dropdown, Flex } from 'antd'
 import copy from 'json-deep-copy'
@@ -20,7 +23,9 @@ export default function BookmarkToolbar (props) {
   const {
     onNewBookmark,
     onNewBookmarkGroup,
-    onExport,
+    onBulkEdit,
+    onOpenBookmarks,
+    compact,
     onSshConfigs,
     bookmarkGroups,
     bookmarks
@@ -35,8 +40,12 @@ export default function BookmarkToolbar (props) {
     const stamp = time(undefined, 'YYYY-MM-DD-HH-mm-ss')
     download('bookmarks-' + stamp + '.json', txt)
   }
-  const handleToggleEdit = () => {
+  const handleToggleEdit = onBulkEdit || (() => {
     window.store.bookmarkSelectMode = true
+  })
+  const handleImport = async (overwrite = false) => {
+    const file = await openFileSelect()
+    if (file) await bookmarkUpload(file, { overwrite })
   }
   const titleNew = `${e('new')} ${e('bookmarks')}`
   const titleEdit = `${e('new')} ${e('bookmarkCategory')}`
@@ -58,25 +67,17 @@ export default function BookmarkToolbar (props) {
     },
     {
       label: e('import'),
-      onClick: () => {
-        const fileInput = document.querySelector('.upload-bookmark-icon')
-        if (fileInput) {
-          fileInput.click()
-        }
-      },
+      onClick: () => handleImport(),
       icon: <ImportOutlined />
     },
     {
       label: 'Import and replace bookmarks with matching IDs',
-      onClick: async () => {
-        const file = await openFileSelect()
-        if (file) await bookmarkUpload(file, { overwrite: true })
-      },
+      onClick: () => handleImport(true),
       icon: <ImportOutlined />
     },
     {
       label: e('export'),
-      onClick: onExport,
+      onClick: handleDownload,
       icon: <ExportOutlined />
     },
     {
@@ -94,16 +95,12 @@ export default function BookmarkToolbar (props) {
 
   return (
 
-    <div className='pd1b pd1r'>
-      <Flex justify='space-between' align='center'>
+    <div className='bookmark-toolbar pd1b pd1r'>
+      <Flex wrap gap={4} justify='space-between' align='center'>
         <div>
-          <Space.Compact>
-            <Button onClick={onNewBookmark}>
-              <BookOutlined className='with-plus' />
-            </Button>
-            <Button onClick={onNewBookmarkGroup}>
-              <FolderOutlined className='with-plus' />
-            </Button>
+          <Space.Compact size={compact ? 'small' : 'middle'}>
+            <Button onClick={onNewBookmark} title={titleNew} icon={<BookOutlined className='with-plus' />} />
+            <Button onClick={onNewBookmarkGroup} title={titleEdit} icon={<FolderOutlined className='with-plus' />} />
             <Button
               icon={<EditOutlined />}
               onClick={handleToggleEdit}
@@ -125,11 +122,28 @@ export default function BookmarkToolbar (props) {
                 title={e('importFromFile')}
               />
             </Upload>
-            <Button onClick={onSshConfigs}>
-              <CodeOutlined />
-            </Button>
+            <Button onClick={onSshConfigs} title={e('loadSshConfigs')} icon={<CodeOutlined />} />
           </Space.Compact>
         </div>
+        {onOpenBookmarks && (
+          <Space.Compact size='small'>
+            <Button
+              icon={<ArrowsAltOutlined />}
+              title={e('expandAll')}
+              onClick={() => window.store.expandBookmarks()}
+            />
+            <Button
+              icon={<ShrinkOutlined />}
+              title={e('collapseAll')}
+              onClick={() => window.store.collapseBookmarks()}
+            />
+            <Button
+              icon={<SelectOutlined />}
+              title={e('open') + ' ' + e('bookmarks')}
+              onClick={onOpenBookmarks}
+            />
+          </Space.Compact>
+        )}
         <div>
           <Dropdown {...ddProps}>
             <MenuOutlined />

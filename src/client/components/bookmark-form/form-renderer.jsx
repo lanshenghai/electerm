@@ -85,8 +85,8 @@ export default function FormRenderer ({ config, props, onForm }) {
   })
 
   const setNewItem = (settingItem = getInitItem([], settingMap.bookmarks)) => {
-    const { store } = props
-    store.setSettingItem(settingItem)
+    const setSettingItem = props.setSettingItem || props.store.setSettingItem
+    setSettingItem(settingItem)
   }
 
   const submit = (evt, item, type = props.type) => {
@@ -341,7 +341,7 @@ export default function FormRenderer ({ config, props, onForm }) {
       form={form}
       onFinish={handleFinish}
       initialValues={initialValues}
-      name={formName}
+      name={props.formName || formName}
     >
       {content}
       <SubmitButtons

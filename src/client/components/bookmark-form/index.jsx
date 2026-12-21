@@ -17,7 +17,7 @@ import {
   terminalSpiceType
 } from '../../common/constants'
 import { createTitleWithTag } from '../../common/create-title'
-import { LoadingOutlined, BookOutlined, RobotOutlined } from '@ant-design/icons'
+import { LoadingOutlined, BookOutlined, RobotOutlined, CloseOutlined } from '@ant-design/icons'
 import sessionConfig from './config/session-config'
 import renderForm from './render-form'
 import AIBookmarkForm from './ai-bookmark-form'
@@ -154,6 +154,25 @@ export default class BookmarkIndex2 extends PureComponent {
     )
   }
 
+  // the bookmark edit sub-window (edit-panel.jsx) passes onClose; the
+  // modal-based flows don't, and keep their own close affordances
+  renderCloseButton () {
+    const { onClose } = this.props
+    if (!onClose) {
+      return null
+    }
+    return (
+      <Button
+        type='text'
+        size='small'
+        className='bf-close'
+        aria-label={e('close')}
+        icon={<CloseOutlined />}
+        onClick={onClose}
+      />
+    )
+  }
+
   renderAiForm () {
     return (
       <AIBookmarkForm
@@ -199,6 +218,7 @@ export default class BookmarkIndex2 extends PureComponent {
             <div className='bf-heading-actions'>
               {this.renderAIButton(isNew)}
               <CopyBookmark getValues={this.getFormValues} />
+              {this.renderCloseButton()}
             </div>
           </div>
           {this.renderTypes(bookmarkType, isNew, keys)}

@@ -31,7 +31,6 @@ export default function Sidebar (props) {
     leftSidePanelWidth,
     // far-left icon bar (43px; 0 when hidden)
     leftSideBarWidth,
-    pinned,
     openedSideBar,
     showModal,
     showInfoModal,
@@ -44,11 +43,6 @@ export default function Sidebar (props) {
   } = props
 
   const { store } = window
-
-  // pinned is desktop-only, like the right panel's: on mobile the panel spans
-  // the viewport and there is no pin control to unpin it, so a pin persisted
-  // from a desktop session must not turn into a mode the user cannot leave.
-  const pinnedActive = pinned && !isMobile
 
   const handleClickOutside = (event) => {
     const { store } = window
@@ -225,11 +219,7 @@ export default function Sidebar (props) {
         leftSideBarWidth={leftSideBarWidth}
         isMobile={isMobile}
       >
-        <SideBarPanel
-          pinned={pinnedActive}
-          sidebarPanelTab={sidebarPanelTab}
-          isMobile={isMobile}
-        />
+        <SideBarPanel sidebarPanelTab={sidebarPanelTab} />
       </SidePanel>
     </div>
   )
