@@ -154,6 +154,11 @@ export default function TreeItemOp (props) {
             label: e('openAll'),
             onClick: handleOpenAll
           }, {
+            key: 'new-sub-group-tree',
+            icon: <FolderAddOutlined />,
+            label: `${e('new')} ${e('bookmarkCategory')}`,
+            onClick: ({ domEvent }) => handleAddSubCat(domEvent)
+          }, {
             key: 'edit-tree',
             icon: <EditOutlined />,
             label: e('edit'),
