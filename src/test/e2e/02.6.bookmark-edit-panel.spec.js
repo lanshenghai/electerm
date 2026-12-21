@@ -197,7 +197,7 @@ test('the sidebar bookmark toolbar manages bookmarks without opening settings', 
     })
     const sidebar = page.locator('.sidebar-panel-bookmarks')
     const toolbar = sidebar.locator('.bookmark-toolbar')
-    const sidebarHeader = page.locator('.sidebar-panel-tabs')
+    const sidebarHeader = page.locator('.bookmarks-panel .sidebar-panel-heading')
     await expect(sidebarHeader.locator('.anticon-pushpin, .anticon-close')).toHaveCount(0)
     await expect(page.locator('.sidebar-panel-control')).toHaveCount(0)
 

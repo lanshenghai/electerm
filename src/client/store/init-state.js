@@ -70,7 +70,6 @@ export default () => {
     sshConfigs: [],
     bookmarks: [],
     bookmarksMap: new Map(),
-    sidebarPanelTab: 'bookmarks',
     profiles: [],
     bookmarkGroups: getDefaultBookmarkGroups([]),
     _config: {},

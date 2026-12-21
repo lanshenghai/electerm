@@ -4,13 +4,15 @@
  * which icons appear, and in what order, is driven by `iconIds`
  * (from config.leftSideBarIcons). The "about", "hide sidebar" and
  * "file transfer" icons are not customizable — they are rendered
- * directly by the parent (sidebar/index.jsx).
+ * directly by the parent (sidebar/index.jsx). History is always available
+ * beside Bookmarks so older configurations still have a history entry.
  */
 
 import {
   AppstoreOutlined,
   BookOutlined,
   CloudSyncOutlined,
+  HistoryOutlined,
   PictureOutlined,
   PieChartFilled,
   PlusCircleOutlined,
@@ -30,6 +32,7 @@ export default function LeftSidebarIcons (props) {
   const {
     iconIds,
     handleClickBookmark,
+    handleClickHistory,
     onNewSsh,
     openSetting,
     openSettingSync,
@@ -37,6 +40,7 @@ export default function LeftSidebarIcons (props) {
     openWidgetsModal,
     closeBookmarks,
     bookmarksActive,
+    historyActive,
     themeActive,
     settingActive,
     syncActive,
@@ -88,12 +92,23 @@ export default function LeftSidebarIcons (props) {
         key='bookmarks'
         title={e(settingMap.bookmarks)}
         active={bookmarksActive}
-        className='bookmark-sidebar-toggle'
+        className='sidebar-panel-toggle bookmark-sidebar-toggle'
         onClick={handleClickBookmark}
       >
         <BookOutlined
           className='font20 iblock control-icon'
         />
+      </SideIcon>
+    ),
+    history: (
+      <SideIcon
+        key='history'
+        title={e('history')}
+        active={historyActive}
+        className='sidebar-panel-toggle history-sidebar-toggle'
+        onClick={handleClickHistory}
+      >
+        <HistoryOutlined className='font20 iblock control-icon' />
       </SideIcon>
     ),
     terminalThemes: (
@@ -167,5 +182,9 @@ export default function LeftSidebarIcons (props) {
     )
   }
 
-  return ids.map(id => registry[id] || null)
+  // Keep history reachable with sidebar icon lists saved before it had its own panel.
+  const historyIndex = ids.indexOf('bookmarks') + 1
+  const visibleIds = [...ids]
+  visibleIds.splice(historyIndex, 0, 'history')
+  return visibleIds.map(id => registry[id] || null)
 }

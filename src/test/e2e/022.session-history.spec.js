@@ -24,13 +24,13 @@ const { setupSshConnection, closeApp } = require('./common/common')
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
-/** Open the sidebar and switch to the "history" tab. */
+/** Open the standalone history sidebar if it is closed. */
 async function openSidebarHistory (client) {
-  await client.evaluate(() => {
-    window.store.setOpenedSideBar('bookmarks')
-    window.store.handleSidebarPanelTab('history')
-  })
-  await delay(600)
+  const button = client.locator('.history-sidebar-toggle')
+  if (await button.getAttribute('aria-expanded') !== 'true') {
+    await button.click()
+  }
+  await expect(client.locator('.sidebar-list .history-panel')).toBeVisible()
 }
 
 /** Close the sidebar. */

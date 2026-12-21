@@ -15,6 +15,7 @@ import {
 import SideIcon from './side-icon'
 import SidePanel from './side-panel'
 import LeftSidebarIcons from './left-sidebar-icons'
+import HistoryPanel from './history'
 import TransferList from './transfer-list'
 import hasActiveInput from '../../common/has-active-input'
 import './sidebar.styl'
@@ -34,7 +35,6 @@ export default function Sidebar (props) {
     openedSideBar,
     showModal,
     showInfoModal,
-    sidebarPanelTab,
     openWidgetsModal,
     zoom,
     leftSideBarIcons,
@@ -57,7 +57,7 @@ export default function Sidebar (props) {
     // reloads, to stale listeners left behind by an older build.
     if (target.closest && (
       target.closest('.sidebar-panel') ||
-      target.closest('.bookmark-sidebar-toggle')
+      target.closest('.sidebar-panel-toggle')
     )) {
       return
     }
@@ -71,12 +71,15 @@ export default function Sidebar (props) {
     }
   }, [])
 
-  const handleClickBookmark = () => {
+  const togglePanel = (panel) => {
     if (showModal) {
       store.showModal = 0
     }
-    store.openLeftSidePanel()
+    store.openLeftSidePanel(panel)
   }
+
+  const handleClickBookmark = () => togglePanel('bookmarks')
+  const handleClickHistory = () => togglePanel('history')
 
   const handleShowUpgrade = () => {
     window.store.upgradeInfo.showUpgradeModal = true
@@ -108,7 +111,8 @@ export default function Sidebar (props) {
   const settingActive = showSetting && settingTab === settingMap.setting && settingItem.id === 'setting-common'
   const syncActive = showSetting && settingTab === settingMap.setting && settingItem.id === 'setting-sync'
   const themeActive = showSetting && settingTab === settingMap.terminalThemes
-  const bookmarksActive = !!openedSideBar
+  const bookmarksActive = openedSideBar === 'bookmarks'
+  const historyActive = openedSideBar === 'history'
   const widgetsActive = showSetting && settingTab === settingMap.widgets
   const closeBookmarks = () => {
     if (store.openedSideBar) store.handleCloseSidebar()
@@ -142,6 +146,7 @@ export default function Sidebar (props) {
         <LeftSidebarIcons
           iconIds={leftSideBarIcons}
           handleClickBookmark={handleClickBookmark}
+          handleClickHistory={handleClickHistory}
           onNewSsh={openTool(onNewSsh)}
           openSetting={openTool(openSetting)}
           openSettingSync={openTool(openSettingSync)}
@@ -149,6 +154,7 @@ export default function Sidebar (props) {
           openWidgetsModal={openTool(widgetsActive ? store.hideSettingModal : openWidgetsModal)}
           closeBookmarks={closeBookmarks}
           bookmarksActive={bookmarksActive}
+          historyActive={historyActive}
           themeActive={themeActive}
           settingActive={settingActive}
           syncActive={syncActive}
@@ -219,7 +225,14 @@ export default function Sidebar (props) {
         leftSideBarWidth={leftSideBarWidth}
         isMobile={isMobile}
       >
-        <SideBarPanel sidebarPanelTab={sidebarPanelTab} />
+        {historyActive
+          ? (
+            <div className='sidebar-panel history-panel animate-fast'>
+              <h2 className='sidebar-panel-heading pd2'>{e('history')}</h2>
+              <HistoryPanel />
+            </div>
+            )
+          : <SideBarPanel />}
       </SidePanel>
     </div>
   )

@@ -50,10 +50,6 @@ export default Store => {
     store.setOpenedSideBar('')
   }
 
-  Store.prototype.handleSidebarPanelTab = function (tab) {
-    window.store.sidebarPanelTab = tab
-  }
-
   Store.prototype.setOpenedSideBar = function (v) {
     ls.setItem(openedSidebarKey, v)
     window.store.openedSideBar = v

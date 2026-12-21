@@ -56,6 +56,34 @@ describe('Local bookmark', function () {
     })
     expect(newHistoryCount).toEqual(initialHistoryCount + 1)
 
+    const sidebar = client.locator('.sidebar-list')
+    const bookmarksButton = client.locator('.bookmark-sidebar-toggle')
+    const historyButton = client.locator('.history-sidebar-toggle')
+    const history = sidebar.locator('.sidebar-panel-history')
+
+    await bookmarksButton.click()
+    await expect(sidebar.locator('.sidebar-panel-bookmarks')).toBeVisible()
+    await expect(history).toHaveCount(0)
+    await historyButton.click()
+    await expect(bookmarksButton).toHaveAttribute('aria-expanded', 'false')
+    await expect(historyButton).toHaveAttribute('aria-expanded', 'true')
+    await expect(sidebar.locator('.sidebar-panel-bookmarks')).toHaveCount(0)
+
+    const historyRow = history.locator('.item-list-unit').filter({ hasText: bookmarkTitle })
+    await expect(historyRow).toBeVisible()
+    const sort = history.getByRole('switch')
+    const sorting = await sort.getAttribute('aria-checked')
+    await sort.click()
+    await expect(sort).toHaveAttribute('aria-checked', sorting === 'true' ? 'false' : 'true')
+
+    const tabCount = await client.evaluate(() => window.store.tabs.length)
+    await historyRow.click()
+    await client.waitForFunction(count => window.store.tabs.length === count + 1, tabCount)
+
+    await historyButton.click()
+    await expect(historyButton).toHaveAttribute('aria-expanded', 'false')
+    await expect(history).toHaveCount(0)
+
     await electronApp.close().catch(console.log)
   })
 })

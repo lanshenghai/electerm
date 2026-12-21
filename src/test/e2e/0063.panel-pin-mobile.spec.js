@@ -111,7 +111,7 @@ test('panel pin and drawer behaviour follow isMobile', async () => {
     await page.setViewportSize({ width: 1200, height: 800 })
     await page.waitForFunction(() => window.store.width === 1200)
     await openPanels()
-    await page.waitForSelector('.sidebar-panel-tabs')
+    await page.waitForSelector('.bookmarks-panel .sidebar-panel-heading')
     const desktop = await probe()
     assert.equal(desktop.isMobile, false)
     assert.equal(desktop.leftPin, 0)

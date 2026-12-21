@@ -242,7 +242,6 @@ export default auto(function Index (props) {
       'isSyncingSetting',
       'leftSidePanelWidth',
       'leftSideBarWidth',
-      'sidebarPanelTab',
       'openWidgetsModal'
     ]),
     zoom: config.zoom,
