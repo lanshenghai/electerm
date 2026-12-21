@@ -1,4 +1,4 @@
-const { mkdir, readdir, readFile } = require('node:fs/promises')
+const { mkdir, readdir, readFile, writeFile } = require('node:fs/promises')
 const { join } = require('node:path')
 const { _electron: electron, test, expect: playwrightExpect } = require('@playwright/test')
 const appOptions = require('./common/app-options')
@@ -262,6 +262,157 @@ test('the sidebar bookmark toolbar manages bookmarks without opening settings', 
     const [filename] = await readdir(exportDir)
     const exported = JSON.parse(await readFile(join(exportDir, filename), 'utf8'))
     expect(exported.bookmarks.some(item => item.id === 'toolbar-import')).toEqual(true)
+
+    const shellPath = process.platform === 'win32' ? 'C:/Windows/System32/cmd.exe' : '/bin/sh'
+    await app.evaluate(({ ipcMain }, { exportDir, shellPath }) => {
+      ipcMain.removeHandler('show-open-dialog-sync')
+      ipcMain.handle('show-open-dialog-sync', (_, options) => {
+        if (options.properties.includes('openDirectory')) return [exportDir]
+        return {
+          fileContent: JSON.stringify([
+            {
+              'session.protocol': 'SSH',
+              'session.target': 'tester@windterm.example',
+              'session.port': 2222,
+              'session.label': 'WindTerm SSH',
+              'session.group': 'WindTerm>Lab',
+              'session.autoLogin': 'original-only'
+            },
+            {
+              'session.protocol': 'Telnet',
+              'session.target': 'console.example',
+              'session.label': 'WindTerm Telnet',
+              'session.group': 'WindTerm>Lab'
+            },
+            {
+              'session.protocol': 'Serial',
+              'session.target': 'COM7',
+              'session.label': 'WindTerm Serial',
+              'serial.baudRate': 115200,
+              'serial.parity': 'Even',
+              'serial.flowControl': 'RTS/CTS'
+            },
+            {
+              'session.protocol': 'Shell',
+              'session.target': shellPath,
+              'session.label': 'WindTerm Shell',
+              'process.arguments': '--name "Shell profile"'
+            }
+          ])
+        }
+      })
+    }, { exportDir, shellPath })
+    const menu = toolbar.locator('.ant-dropdown-trigger')
+    await menu.hover()
+    await page.getByText(`${e('import')} WindTerm`, { exact: true }).click()
+    await page.waitForFunction(() => window.store.bookmarks.some(item => item.host === 'windterm.example'))
+    const importedGroup = await page.evaluate(() => window.store.bookmarkGroups.find(group => group.title === 'WindTerm'))
+    expect(importedGroup.color).toBeFalsy()
+    const importedGroupRow = sidebar.locator(`.tree-item[data-item-id="${importedGroup.id}"]`)
+    await expect(importedGroupRow.locator('.category-color-tag')).toBeVisible()
+    expect(await page.evaluate(() => {
+      const { bookmarks, bookmarkGroups } = window.store
+      const item = bookmarks.find(item => item.host === 'windterm.example')
+      const group = bookmarkGroups.find(group => group.title === 'Lab')
+      return {
+        username: item.username,
+        port: item.port,
+        password: !!item.password,
+        grouped: group?.bookmarkIds.includes(item.id)
+      }
+    })).toEqual({ username: 'tester', port: 2222, password: false, grouped: true })
+
+    expect(await page.evaluate(() => {
+      const item = window.store.bookmarks.find(item => item.host === 'console.example')
+      return { type: item?.type, port: item?.port }
+    })).toEqual({ type: 'telnet', port: 23 })
+
+    const [serial, shell] = await page.evaluate(() => ['WindTerm Serial', 'WindTerm Shell'].map(
+      title => window.store.bookmarks.find(item => item.title === title)
+    ))
+    expect(serial).toMatchObject({ type: 'serial', path: 'COM7', baudRate: 115200, parity: 'even', rtscts: true })
+    expect(serial.color).toBeFalsy()
+    const serialRow = sidebar.locator(`.tree-item[data-item-id="${serial.id}"]`)
+    await expect(serialRow.locator('.tab-title-tag')).toBeVisible()
+    const execField = process.platform === 'win32' ? 'execWindows' : process.platform === 'darwin' ? 'execMac' : 'execLinux'
+    expect(shell).toMatchObject({ type: 'local', [execField]: shellPath, [execField + 'Args']: ['--name', 'Shell profile'] })
+
+    const existingSessions = [
+      {
+        'session.protocol': 'SSH',
+        'session.target': 'tester@windterm.example',
+        'session.port': 2222,
+        'session.label': 'WindTerm SSH',
+        'session.group': 'WindTerm>Lab',
+        'session.autoLogin': 'existing-setting'
+      },
+      {
+        'session.protocol': 'Tcp',
+        'session.target': 'raw.example',
+        'session.label': 'WindTerm TCP',
+        'session.port': 3333
+      }
+    ]
+    const sourcePath = test.info().outputPath('user.sessions')
+    await writeFile(sourcePath, JSON.stringify(existingSessions))
+    await app.evaluate(({ ipcMain }, { exportDir, sourcePath }) => {
+      ipcMain.removeHandler('show-open-dialog-sync')
+      ipcMain.handle('show-open-dialog-sync', (_, options) => {
+        return [options.properties.includes('openDirectory') ? exportDir : sourcePath]
+      })
+    }, { exportDir, sourcePath })
+
+    const exportWindTerm = page.getByText(`${e('export')} WindTerm`, { exact: true })
+    const windTermFiles = async () => (await readdir(exportDir)).filter(name => name.endsWith('.sessions'))
+    async function previewMerge () {
+      await sidebarHeader.hover()
+      await expect(exportWindTerm).toBeHidden()
+      await menu.hover()
+      await exportWindTerm.click()
+      await expect(page.locator('.windterm-merge-summary')).toBeVisible()
+    }
+
+    await previewMerge()
+    const summary = page.locator('.windterm-merge-summary')
+    const mergeDialog = page.locator('.custom-modal-content').filter({ has: summary })
+    await expect(summary).toContainText('Existing WindTerm sessions kept: 2')
+    await expect(summary).toContainText('Duplicate bookmarks skipped: 1')
+    await expect(summary).toContainText('WindTerm Telnet')
+    expect(await windTermFiles()).toEqual([])
+    await mergeDialog.getByText(e('cancel'), { exact: true }).click()
+    await expect(summary).toHaveCount(0)
+    expect(await windTermFiles()).toEqual([])
+
+    await previewMerge()
+    await mergeDialog.getByText(e('save'), { exact: true }).click()
+    await playwrightExpect.poll(async () => (await windTermFiles()).length).toBe(1)
+    const [windTermFile] = await windTermFiles()
+    const windTerm = JSON.parse(await readFile(join(exportDir, windTermFile), 'utf8'))
+    expect(windTerm.slice(0, 2)).toEqual(existingSessions)
+    expect(windTerm.filter(session => session['session.label'] === 'WindTerm SSH')).toHaveLength(1)
+    expect(JSON.parse(await readFile(sourcePath, 'utf8'))).toEqual(existingSessions)
+    expect(windTerm.find(session => session['session.label'] === 'WindTerm SSH')).toMatchObject({
+      'session.target': 'tester@windterm.example',
+      'session.group': 'WindTerm>Lab',
+      'session.port': 2222
+    })
+    expect(windTerm.find(session => session['session.label'] === 'WindTerm Telnet')).toMatchObject({
+      'session.protocol': 'Telnet',
+      'session.target': 'console.example',
+      'session.port': 23
+    })
+    expect(windTerm.find(session => session['session.label'] === 'WindTerm Serial')).toMatchObject({
+      'session.protocol': 'Serial',
+      'session.target': 'COM7',
+      'serial.baudRate': 115200,
+      'serial.flowControl': 'RTS/CTS'
+    })
+    expect(windTerm.find(session => session['session.label'] === 'WindTerm Shell')).toMatchObject({
+      'session.protocol': 'Shell',
+      'session.target': shellPath,
+      'process.arguments': '--name "Shell profile"'
+    })
+    expect(JSON.stringify(windTerm)).not.toContain('original-only')
 
     await toolbar.getByTitle(e('loadSshConfigs')).click()
     await expect(page.locator('.ssh-config-list')).toBeVisible()

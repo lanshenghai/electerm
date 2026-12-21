@@ -744,7 +744,7 @@ export default class ItemListTree extends Component {
     )
   }
 
-  editItem = (e, item, isGroup) => {
+  editItem = (e, item, isGroup, openAppearance = false) => {
     e.stopPropagation()
     if (isGroup) {
       this.setState({
@@ -752,6 +752,7 @@ export default class ItemListTree extends Component {
         categoryColor: item.color || '',
         categoryIcon: item.icon || '',
         categoryId: item.id,
+        openCategoryAppearance: openAppearance,
         bookmarkGroupSubParentId: ''
       })
     } else {
@@ -846,7 +847,7 @@ export default class ItemListTree extends Component {
       target = tar
     }
     const dataDragged = e.dataTransfer.getData('idDragged')
-    const [idDragged, pidDrags, isGroupDragged] = dataDragged.split('@')
+    const [idDragged, pidDrags = '', isGroupDragged] = dataDragged.split('@')
     const isGroupDrag = isGroupDragged === 'true'
     const pidDragsArr = pidDrags.split('#')
     const pidDragged = pidDragsArr[pidDragsArr.length - 1]
@@ -865,7 +866,7 @@ export default class ItemListTree extends Component {
       (
         pidDrop &&
         pidDrags !== pidDrops &&
-        pidDrops.includes(idDragged)
+        pidDropsArr.includes(idDragged)
       ) ||
       idDragged === idDrop
     ) {
@@ -876,18 +877,26 @@ export default class ItemListTree extends Component {
       bookmarkGroups
     } = window.store
 
-    if (!pidDragged && !pidDrop) {
+    if (isGroupDrag && isGroupDrop && !pidDrop) {
       const indexDrag = bookmarkGroups.findIndex(item => item.id === idDragged)
-      if (indexDrag < 0) {
+      const indexDrop = bookmarkGroups.findIndex(item => item.id === idDrop)
+      if (indexDrag < 0 || indexDrop < 0) {
         return
+      }
+      // A top-level drop makes the group a sibling of the target.
+      // Clear every parent reference so imported duplicate links cannot keep it nested.
+      for (const group of bookmarkGroups) {
+        const childIds = group.bookmarkGroupIds
+        for (let index = (childIds?.length || 0) - 1; index >= 0; index--) {
+          if (childIds[index] === idDragged) {
+            childIds.splice(index, 1)
+          }
+        }
       }
       const dragItem = bookmarkGroups.splice(indexDrag, 1)[0]
       dragItem.level = 1
-      const indexDrop = bookmarkGroups.findIndex(item => item.id === idDrop)
-      if (indexDrop < 0) {
-        return
-      }
-      const insertIndex = insertAfter ? indexDrop + 1 : indexDrop
+      const targetIndex = indexDrop - (indexDrag < indexDrop ? 1 : 0)
+      const insertIndex = insertAfter ? targetIndex + 1 : targetIndex
       bookmarkGroups.splice(
         insertIndex,
         0,
@@ -1103,6 +1112,7 @@ export default class ItemListTree extends Component {
       categoryIcon,
       categoryId,
       categoryTitle,
+      openCategoryAppearance,
       bookmarkGroupColor,
       bookmarkGroupIcon,
       bookmarkGroupTitle,
@@ -1128,7 +1138,8 @@ export default class ItemListTree extends Component {
         handleIconChange: this.handleChangeCategoryIcon,
         handleSubmit: this.handleSubmitEdit,
         handleCancel: this.handleCancelEdit,
-        selectall: true,
+        selectall: !openCategoryAppearance,
+        openAppearance: openCategoryAppearance,
         hideRowKey: row.key
       }
     }

@@ -4,7 +4,7 @@ import {
 } from '@ant-design/icons'
 import { lazy, Suspense } from 'react'
 import InputAutoFocus from '../common/input-auto-focus'
-import { getRandomDefaultColor } from '../../common/rand-hex-color.js'
+import { itemIconDefaultColor } from '../common/item-icon'
 import { treeEditorRowHeight } from './tree-list-layout'
 
 // antd ColorPicker (~52 kB minified) is only reachable from this inline row
@@ -28,7 +28,9 @@ export default function TreeListEditorOverlay ({ editor }) {
   const appearancePicker = (
     <Suspense fallback={null}>
       <AppearancePicker
-        color={editor.color || getRandomDefaultColor()}
+        key={editor.hideRowKey}
+        defaultOpen={editor.openAppearance}
+        color={editor.color || itemIconDefaultColor}
         icon={editor.icon}
         onColorChange={editor.handleColorChange}
         onIconChange={editor.handleIconChange}

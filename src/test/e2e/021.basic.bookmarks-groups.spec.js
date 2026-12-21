@@ -1,4 +1,4 @@
-const { _electron: electron } = require('@playwright/test')
+const { _electron: electron, expect: playwrightExpect } = require('@playwright/test')
 const {
   test: it
 } = require('@playwright/test')
@@ -12,12 +12,12 @@ const e = require('./common/lang')
 const extendClient = require('./common/client-extend')
 
 describe('bookmark groups', function () {
-  it('opens all bookmarks only after selecting the action from the group menu', async function () {
+  it('opens bookmarks and renames a category from the group menu', async function () {
     const app = await electron.launch(appOptions)
     try {
       const page = await app.firstWindow()
       await page.waitForFunction(() => window.watchbookmarks && !window.store.initLoadingData)
-      const openAllLabel = await page.evaluate(() => {
+      const { openAllLabel, renameLabel, appearanceLabel } = await page.evaluate(() => {
         const store = window.store
         store.setItems('bookmarks', [{ id: 'local-test', title: 'Local', type: 'local' }])
         store.setItems('bookmarkGroups', [
@@ -28,7 +28,8 @@ describe('bookmark groups', function () {
         store.openAllBookmarkInCategory = group => window.openedGroups.push(group.id)
         store.pinned = true
         store.setOpenedSideBar('bookmarks')
-        return window.translate('openAll')
+        const t = window.translate
+        return { openAllLabel: t('openAll'), renameLabel: t('rename'), appearanceLabel: `${t('edit')} ${t('icon')} / ${t('color')}` }
       })
 
       const group = page.locator('.sidebar-panel-bookmarks .tree-list-row-group')
@@ -43,6 +44,94 @@ describe('bookmark groups', function () {
       await openAll.click()
       await expect(openAll).toBeHidden()
       expect(await page.evaluate(() => window.openedGroups)).toEqual(['test-group'])
+
+      await group.hover()
+      await group.getByRole('button', { name: e('menu') }).click()
+      await page.getByText(renameLabel, { exact: true }).click()
+      const input = page.locator('.sidebar-panel-bookmarks .tree-list-editor-overlay input')
+      await expect(input).toHaveValue('Test group')
+      await input.fill('Renamed group')
+      await input.press('Enter')
+      await expect(group.getByText('Renamed group', { exact: true })).toBeVisible()
+      expect(await page.evaluate(() => ({
+        bookmarks: [...window.store.bookmarkGroups.find(group => group.id === 'test-group').bookmarkIds],
+        opened: window.openedGroups
+      }))).toEqual({ bookmarks: ['local-test'], opened: ['test-group'] })
+
+      await group.hover()
+      await group.getByRole('button', { name: e('menu') }).click()
+      await page.getByText(appearanceLabel, { exact: true }).click()
+      const picker = page.locator('.appearance-picker-panel:visible')
+      await expect(picker).toBeVisible()
+      const swatch = picker.locator('.color-picker-unit').first()
+      const color = (await swatch.textContent()).match(/#[0-9a-f]{6}/i)[0]
+      await swatch.click()
+      await picker.getByRole('tab', { name: e('icon'), exact: true }).click()
+      await picker.locator('.icon-picker-item').first().click()
+      await input.click()
+      await input.press('Enter')
+      await expect(group.locator('img.item-icon')).toBeVisible()
+      expect(await page.evaluate(() => {
+        const { title, color, icon } = window.store.bookmarkGroups.find(item => item.id === 'test-group')
+        return { title, color, icon }
+      })).toEqual({ title: 'Renamed group', color, icon: playwrightExpect.any(String) })
+    } finally {
+      await app.close()
+    }
+  })
+
+  it('can preserve or recursively delete the contents of a category', async function () {
+    const app = await electron.launch(appOptions)
+    try {
+      const page = await app.firstWindow()
+      await page.waitForFunction(() => window.watchbookmarks && !window.store.initLoadingData)
+      await page.evaluate(() => {
+        const store = window.store
+        store.setConfig({ language: 'en_us' })
+        store.setItems('bookmarks', ['kept', 'nested-kept', 'removed', 'nested-removed', 'shared'].map(
+          id => ({ id, title: id, type: 'local' })
+        ))
+        store.setItems('bookmarkGroups', [
+          { id: 'default', title: 'Default', bookmarkIds: ['shared'] },
+          { id: 'keep-group', title: 'Keep group', bookmarkIds: ['kept'], bookmarkGroupIds: ['keep-child'] },
+          { id: 'keep-child', title: 'Keep child', bookmarkIds: ['nested-kept'] },
+          { id: 'delete-group', title: 'Delete group', bookmarkIds: ['removed', 'shared'], bookmarkGroupIds: ['delete-child'] },
+          { id: 'delete-child', title: 'Delete child', bookmarkIds: [], bookmarkGroupIds: ['delete-grandchild'] },
+          { id: 'delete-grandchild', title: 'Delete grandchild', bookmarkIds: ['nested-removed'] }
+        ])
+        store.pinned = true
+        store.setOpenedSideBar('bookmarks')
+      })
+
+      const sidebar = page.locator('.sidebar-panel-bookmarks')
+      const dialog = page.locator('.custom-modal-content').filter({ has: page.locator('.bookmark-group-delete-summary') })
+      async function openDelete (id) {
+        const row = sidebar.locator('.tree-list-row-group').filter({ has: page.locator(`[data-item-id="${id}"]`) })
+        await row.hover()
+        await row.getByRole('button', { name: e('menu') }).click()
+        await page.getByText(e('del'), { exact: true }).click()
+        await expect(dialog).toBeVisible()
+      }
+
+      await openDelete('keep-group')
+      await dialog.getByRole('button', { name: e('cancel'), exact: true }).click()
+      await expect(sidebar.locator('.tree-item[data-item-id="keep-group"]')).toBeVisible()
+      await openDelete('keep-group')
+      await dialog.getByRole('button', { name: 'Delete category only' }).click()
+      await expect(sidebar.locator('.tree-item[data-item-id="keep-group"]')).toHaveCount(0)
+
+      await openDelete('delete-group')
+      await dialog.getByRole('button', { name: 'Delete category and contents' }).click()
+      await expect(dialog).toHaveCount(0)
+      expect(await page.evaluate(() => ({
+        bookmarks: window.store.bookmarks.map(item => item.id).sort(),
+        groups: window.store.bookmarkGroups.map(group => group.id).sort(),
+        defaultBookmarks: [...window.store.bookmarkGroups.find(group => group.id === 'default').bookmarkIds].sort()
+      }))).toEqual({
+        bookmarks: ['kept', 'nested-kept', 'shared'],
+        groups: ['default', 'keep-child'],
+        defaultBookmarks: ['kept', 'shared']
+      })
     } finally {
       await app.close()
     }

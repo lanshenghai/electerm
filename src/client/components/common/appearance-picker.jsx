@@ -36,10 +36,11 @@ export default function AppearancePicker ({
   icon,
   onColorChange,
   onIconChange,
-  disabled
+  disabled,
+  defaultOpen = false
 }) {
-  const [open, setOpen] = useState(false)
-  const [modal, setModal] = useState(false)
+  const [open, setOpen] = useState(defaultOpen)
+  const [modal, setModal] = useState(() => defaultOpen && Boolean(window.store?.isMobile))
   const [tab, setTab] = useState(readTab)
   const current = normalizeIcon(icon)
 

@@ -43,7 +43,46 @@ export default Store => {
     store.openBookmarks(ids, panel)
   }
 
-  Store.prototype.delBookmarkGroup = action(function ({ id }) {
+  Store.prototype.getBookmarkGroupDeletion = function (id) {
+    const { bookmarks, bookmarkGroups } = window.store
+    const groups = new Map(bookmarkGroups.map(group => [group.id, group]))
+    const groupIds = new Set()
+
+    function collect (start, visited, excluded) {
+      const pending = [start]
+      while (pending.length) {
+        const next = pending.pop()
+        if (next === excluded || next === defaultBookmarkGroupId || visited.has(next) || !groups.has(next)) continue
+        visited.add(next)
+        for (const child of groups.get(next).bookmarkGroupIds || []) pending.push(child)
+      }
+    }
+
+    collect(id, groupIds)
+    if (!groupIds.size) return { groupIds: [], bookmarkIds: [] }
+
+    // Shared subgroups, and everything reachable through them, still belong
+    // to the categories outside the selected branch.
+    const sharedGroups = new Set()
+    for (const group of bookmarkGroups) {
+      if (groupIds.has(group.id)) continue
+      for (const child of group.bookmarkGroupIds || []) {
+        if (groupIds.has(child)) collect(child, sharedGroups, id)
+      }
+    }
+    for (const shared of sharedGroups) groupIds.delete(shared)
+
+    const removed = new Set()
+    const kept = new Set()
+    for (const group of bookmarkGroups) {
+      const ids = groupIds.has(group.id) ? removed : kept
+      for (const bookmarkId of group.bookmarkIds || []) ids.add(bookmarkId)
+    }
+    const bookmarkIds = bookmarks.filter(item => removed.has(item.id) && !kept.has(item.id)).map(item => item.id)
+    return { groupIds: [...groupIds], bookmarkIds }
+  }
+
+  Store.prototype.delBookmarkGroup = action(function ({ id }, deleteContents = false) {
     const { store } = window
 
     // Cannot delete default group
@@ -66,6 +105,27 @@ export default Store => {
     // bookmarks and children to `default` instead of to its real parent
     const parentGroup = findBookmarkGroupParent(bookmarkGroups, tobeDel.id) ||
       bookmarkGroups.find(bg => bg.id === defaultBookmarkGroupId)
+
+    if (deleteContents) {
+      const { groupIds, bookmarkIds } = store.getBookmarkGroupDeletion(id)
+      const removedGroups = new Set(groupIds)
+      const removedBookmarks = new Set(bookmarkIds)
+      for (const bookmark of store.bookmarks) {
+        if (removedBookmarks.has(bookmark.id)) store.onDelItem(bookmark, settingMap.bookmarks)
+      }
+      store.delItems(bookmarkIds, settingMap.bookmarks)
+      store.delItems(groupIds, settingMap.bookmarkGroups)
+      for (const group of bookmarkGroups) {
+        group.bookmarkGroupIds = (group.bookmarkGroupIds || []).filter(id => !removedGroups.has(id))
+      }
+      store.expandedKeys = store.expandedKeys.filter(id => !removedGroups.has(id))
+      if (removedGroups.has(store.currentBookmarkGroupId)) {
+        store.currentBookmarkGroupId = !parentGroup || removedGroups.has(parentGroup.id)
+          ? defaultBookmarkGroupId
+          : parentGroup.id
+      }
+      return
+    }
 
     // Ensure parent group has bookmarkIds and bookmarkGroupIds arrays
     if (!parentGroup.bookmarkIds) {
@@ -91,6 +151,12 @@ export default Store => {
 
     // Remove the group from bookmarkGroups
     bookmarkGroups.splice(index, 1)
+    for (const group of bookmarkGroups) {
+      if (group.bookmarkGroupIds?.includes(id)) {
+        group.bookmarkGroupIds = group.bookmarkGroupIds.filter(childId => childId !== id)
+      }
+    }
+    store.expandedKeys = store.expandedKeys.filter(key => key !== id)
 
     // Reset current group if it was deleted
     if (id === store.currentBookmarkGroupId) {

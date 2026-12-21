@@ -1,6 +1,8 @@
 import {
+  BgColorsOutlined,
   CloseOutlined,
   CopyOutlined,
+  DeleteOutlined,
   EditOutlined,
   EllipsisOutlined,
   FolderAddOutlined,
@@ -14,11 +16,30 @@ import {
 } from 'antd'
 import { useState } from 'react'
 import CopyBookmark from '../bookmark-form/copy-bookmark'
+import Modal from '../common/modal'
 import {
   defaultBookmarkGroupId
 } from '../../common/constants'
 
 const e = window.translate
+
+const groupDeletionLabels = {
+  zh_cn: {
+    question: '是否同时删除这个分类中的书签和子分类？下方数量只包含将被删除的子项。',
+    keep: '仅删除分类',
+    all: '删除分类及子项'
+  },
+  zh_tw: {
+    question: '是否同時刪除這個分類中的書籤和子分類？下方數量只包含將被刪除的子項。',
+    keep: '僅刪除分類',
+    all: '刪除分類及子項'
+  },
+  en_us: {
+    question: 'Also delete the bookmarks and categories inside this category? Only items that would be deleted are counted below.',
+    keep: 'Delete category only',
+    all: 'Delete category and contents'
+  }
+}
 
 export default function TreeItemOp (props) {
   const [pendingDeleteItem, setPendingDeleteItem] = useState(null)
@@ -70,6 +91,39 @@ export default function TreeItemOp (props) {
     openAll(item)
   }
 
+  const handleDeleteGroup = ({ domEvent }) => {
+    domEvent.stopPropagation()
+    const { store } = window
+    const { groupIds, bookmarkIds } = store.getBookmarkGroupDeletion(item.id)
+    const hasContents = item.bookmarkIds?.length || item.bookmarkGroupIds?.length
+    const lang = store.config.language
+    const labels = groupDeletionLabels[lang] || groupDeletionLabels.en_us
+    const summary = `${e('bookmarkCategory')}: ${groupIds.length - 1} ? ${e('bookmarks')}: ${bookmarkIds.length}`
+    const dialog = Modal.confirm({
+      title: `${e('del')} ?${item.title}??`,
+      okText: hasContents ? labels.keep : e('del'),
+      cancelText: e('cancel'),
+      onOk: () => store.delBookmarkGroup(item),
+      content: hasContents
+        ? (
+          <div className='bookmark-group-delete-summary'>
+            <p>{labels.question}</p>
+            <p>{summary}</p>
+            <Button
+              danger
+              onClick={() => {
+                store.delBookmarkGroup(item, true)
+                dialog.destroy()
+              }}
+            >
+              {labels.all}
+            </Button>
+          </div>
+          )
+        : undefined
+    })
+  }
+
   const buttons = []
 
   if (!isGroup && item.id) {
@@ -100,7 +154,23 @@ export default function TreeItemOp (props) {
             icon: <FolderOpenOutlined />,
             label: e('openAll'),
             onClick: handleOpenAll
-          }]
+          }, {
+            key: 'rename-tree',
+            icon: <EditOutlined />,
+            label: e('rename'),
+            onClick: ({ domEvent }) => handleEditItem(domEvent)
+          }, {
+            key: 'edit-appearance-tree',
+            icon: <BgColorsOutlined />,
+            label: `${e('edit')} ${e('icon')} / ${e('color')}`,
+            onClick: ({ domEvent }) => editItem(domEvent, item, isGroup, true)
+          }, !isDefaultGroup && {
+            key: 'delete-group',
+            icon: <DeleteOutlined />,
+            label: e('del'),
+            danger: true,
+            onClick: handleDeleteGroup
+          }].filter(Boolean)
         }}
       >
         <Button

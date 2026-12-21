@@ -6,7 +6,7 @@ import { memo } from 'react'
 import { createTitleTag } from '../../common/create-title'
 import classnames from 'classnames'
 import highlight from '../common/highlight'
-import ItemIcon from '../common/item-icon'
+import ItemIcon, { itemIconDefaultColor } from '../common/item-icon'
 import uid from '../../common/uid'
 import { parseSearchKeywords } from '../../common/search-keywords.js'
 
@@ -77,29 +77,17 @@ function TreeListItem (props) {
       level2: item.level === 2
     }
   )
-  const tag = isGroup ? '' : createTitleTag(item)
-  const colorTag = isGroup && item.color
-    ? (
-      <span
-        className='category-color-tag'
-        style={{
-          backgroundColor: item.color
-        }}
-      />
-      )
-    : null
-  // a group shows its icon when it has one, and its colour square otherwise;
-  // bookmarks go through createTitleTag above
-  const groupTag = isGroup && (item.icon || item.color)
+  const color = item.color || itemIconDefaultColor
+  const tag = isGroup
     ? (
       <ItemIcon
         icon={item.icon}
-        color={item.color}
+        color={color}
         size={12}
-        fallback={colorTag}
+        fallback={<span className='category-color-tag' style={{ backgroundColor: color }} />}
       />
       )
-    : null
+    : createTitleTag({ icon: item.icon, color })
   const title = isGroup
     ? item.title
     : props.itemLabel
@@ -148,7 +136,7 @@ function TreeListItem (props) {
       <div
         {...titleProps}
       >
-        {depthMark}{isGroup ? groupTag : tag}
+        {depthMark}{tag}
         <span className='elli'>{titleHighlight}</span>
       </div>
     </div>
