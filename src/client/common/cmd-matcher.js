@@ -3,7 +3,8 @@
  *
  * The query is matched case-insensitively as an ordered subsequence of the
  * command, with spaces ignored: "p s" matches "show platform ha-status"
- * (p -> platform, s -> status). Prefix matches outrank every subsequence
+ * (p -> platform, s -> status). Whole-word prefixes outrank other prefixes,
+ * and prefixes outrank every subsequence
  * match; within subsequence matches, a query starting on a word or CLI-token
  * boundary (the "ha" in "ha-status") outranks one that only threads through
  * a command ("ha" inside "'/home/admin'").
@@ -24,8 +25,8 @@ const isWordStart = (cmd, index) =>
 const isBoundaryStart = (cmd, ci) =>
   isWordStart(cmd, ci) || (ci > 0 && '-"\'`'.includes(cmd[ci - 1]))
 
-const normalizeQuery = query =>
-  String(query || '').toLowerCase().replace(/\s+/g, '')
+const normalizeLiteral = query =>
+  String(query || '').toLowerCase().trim().replace(/\s+/g, ' ')
 
 /**
  * Score how well `query` matches `command`; higher is better, -1 means no
@@ -44,12 +45,18 @@ const normalizeQuery = query =>
  *   Word starts, earlier/tighter spans and shorter commands break ties.
  */
 export function scoreCommand (command, query) {
+  const literal = normalizeLiteral(query)
+  return scoreNormalizedCommand(command, literal, literal.replace(/ /g, ''))
+}
+
+function scoreNormalizedCommand (command, literal, q) {
   const cmd = String(command || '').toLowerCase()
   if (!cmd) return -1
-  const q = normalizeQuery(query)
   if (!q) return 1
-  if (cmd === q) return 1000000
-  if (cmd.startsWith(q)) return 900000 - cmd.length
+  if (cmd === literal) return 1000000
+  if (cmd.startsWith(literal)) {
+    return (/\s/.test(cmd.charAt(literal.length)) ? 950000 : 900000) - cmd.length
+  }
 
   const wordStartOnly = q.length <= 1
 
@@ -97,10 +104,12 @@ const MAX_MATCHES = 50
  * input order, so history stays oldest-first among equal scores.
  */
 export function matchCommands (commands = [], query, limit = MAX_MATCHES) {
+  const literal = normalizeLiteral(query)
+  const fuzzy = literal.replace(/ /g, '')
   const scored = []
   for (const command of commands) {
     if (!command) continue
-    const score = scoreCommand(command, query)
+    const score = scoreNormalizedCommand(command, literal, fuzzy)
     if (score >= 0) {
       scored.push({ command, score })
     }

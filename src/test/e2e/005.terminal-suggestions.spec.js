@@ -49,6 +49,23 @@ describe('Terminal Suggestions Dropdown', function () {
     await expect(bulb).toHaveCount(1)
   })
 
+  it('puts whole-command prefixes at the top even above the cursor', async function () {
+    await client.evaluate(() => {
+      window.store.addCmdHistory('echo vi')
+      window.store.addCmdHistory('vim')
+      window.store.addBatchInput('vi test-config.txt')
+    })
+    await client.evaluate(() => {
+      window.refsStatic.get('terminal-suggestions').openSuggestions({
+        left: 100,
+        top: window.innerHeight - 50,
+        cellHeight: 16
+      }, 'vi')
+    })
+    const commands = client.locator('.terminal-suggestions-wrap.reverse .suggestion-item')
+    await expect(commands.first()).toContainText('vi test-config.txt')
+  })
+
   it('should show suggestions based on command history and handle deletion', async function () {
     await delay(1500)
     // Type the partial command and check initial suggestions count

@@ -77,6 +77,15 @@ describe('command fuzzy matcher', () => {
     )
   })
 
+  test('a complete command word outranks longer command names with the same prefix', async () => {
+    const { matchCommands } = await loadMatcher()
+    assert.deepEqual(
+      matchCommands(['vim', 'view', 'echo vi', 'vi long-file.txt', 'vi'], 'vi'),
+      ['vi', 'vi long-file.txt', 'vim', 'view', 'echo vi']
+    )
+    assert.equal(matchCommands(['vi custom-file.txt', 'vi config'], 'vi  co')[0], 'vi config')
+  })
+
   test('short queries only match word starts, keeping noise out', async () => {
     const { matchCommands } = await loadMatcher()
     // "s" must not surface "ls": its "s" sits mid-word

@@ -413,24 +413,6 @@ export default class TerminalCmdSuggestions extends Component {
     terminal.closeSuggestions()
   }
 
-  processCommands = (commands = [], type, uniqueCommands, res) => {
-    const { cmd } = this.state
-    // Fuzzy match letters (spaces ignored) so "p s" can find
-    // "show platform ha-status"; prefix matches still rank first.
-    matchCommands(commands, cmd)
-      .forEach(command => {
-        if (!uniqueCommands.has(command)) {
-          uniqueCommands.add(command)
-          res.push({
-            // Use stable key to avoid React re-mounting items on every render
-            id: type + ':' + command,
-            command,
-            type
-          })
-        }
-      })
-  }
-
   getPasswordSuggestions = () => {
     const bookmarks = window.store.bookmarks || []
     const seen = new Set()
@@ -453,34 +435,39 @@ export default class TerminalCmdSuggestions extends Component {
   _suggestionsCacheKey = ''
 
   getSuggestions = () => {
-    // Memoize: only recompute when cmd, reverse, aiSuggestions, or props change
-    const { cmd, reverse, aiSuggestions } = this.state
+    // A popup above the cursor uses the same relevance order.
+    const { cmd, aiSuggestions } = this.state
     const { suggestions } = this.props
-    const cacheKey = cmd + '|' + reverse + '|' + (aiSuggestions?.length || 0) + '|' + (suggestions?.history?.length || 0) + '|' + (suggestions?.batch?.length || 0) + '|' + (suggestions?.quick?.length || 0)
+    const cacheKey = cmd + '|' + (aiSuggestions?.length || 0) + '|' + (suggestions?.history?.length || 0) + '|' + (suggestions?.batch?.length || 0) + '|' + (suggestions?.quick?.length || 0)
     if (this._suggestionsCache && this._suggestionsCacheKey === cacheKey) {
       return this._suggestionsCache
     }
-    const uniqueCommands = new Set()
     const {
       history = [],
       batch = [],
       quick = []
     } = suggestions || {}
-    const res = []
-    aiSuggestions
-      .forEach(item => {
-        if (!uniqueCommands.has(item.command)) {
-          uniqueCommands.add(item.command)
+    const items = new Map()
+    for (const item of aiSuggestions) {
+      items.set(item.command, { id: 'AI:' + item.command, ...item })
+    }
+    for (const [type, commands] of [['H', history], ['B', batch], ['Q', quick]]) {
+      for (const command of commands) {
+        if (command && !items.has(command)) {
+          items.set(command, { id: type + ':' + command, command, type })
         }
-        res.push({
-          id: 'AI:' + item.command,
-          ...item
-        })
-      })
-    this.processCommands(history, 'H', uniqueCommands, res)
-    this.processCommands(batch, 'B', uniqueCommands, res)
-    this.processCommands(quick, 'Q', uniqueCommands, res)
-    const finalRes = reverse ? res.reverse() : res
+      }
+    }
+
+    const ranked = matchCommands([...items.keys()], cmd)
+    const shown = new Set(ranked)
+    const finalRes = ranked.map(command => items.get(command))
+    // AI can suggest commands based on intent even without a text match.
+    for (const { command } of aiSuggestions) {
+      if (shown.has(command)) continue
+      shown.add(command)
+      finalRes.push(items.get(command))
+    }
     this._suggestionsCache = finalRes
     this._suggestionsCacheKey = cacheKey
     return finalRes
