@@ -53,13 +53,19 @@ test('a saved SSH bookmark reuses only a password the user opted to save after l
 
     await page.evaluate(port => {
       window.store.addItem({
-        id: 'prompt-for-account', type: 'ssh', host: '127.0.0.1', port, useSshAgent: false
+        id: 'prompt-for-account', title: 'SSH account prompt target', type: 'ssh', host: '127.0.0.1', port, useSshAgent: false
       }, 'bookmarks')
     }, port)
     await page.evaluate(() => window.store.openBookmarkEdit(window.store.bookmarks.find(b => b.id === 'prompt-for-account')))
     await page.locator('#ssh-form .bf-actions').getByText('Connect', { exact: true }).click()
     const prompted = await page.evaluate(() => window.store.activeTabId)
     const login = page.locator('.custom-modal-wrap').filter({ hasText: 'Username' })
+    const localId = await page.evaluate(() => window.store.tabs.find(tab => !tab.host).id)
+    await page.evaluate(id => window.store.changeActiveTabId(id), localId)
+    const sourceTab = login.getByRole('button', { name: new RegExp(`SSH account prompt target.*127\\.0\\.0\\.1:${port}`) })
+    await expect(sourceTab).toBeVisible()
+    await sourceTab.click()
+    await expect.poll(() => page.evaluate(() => window.store.activeTabId)).toBe(prompted)
     await login.getByRole('textbox').fill(TEST_USERNAME)
     await login.locator('button[type=submit]').click()
     const saveAccount = prompt.getByRole('checkbox', { name: new RegExp(TEST_USERNAME) })

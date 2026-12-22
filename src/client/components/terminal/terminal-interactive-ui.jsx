@@ -5,6 +5,7 @@
 import { useState } from 'react'
 import { Form, Button, Checkbox } from 'antd'
 import { getBookmarkPasswordRequest } from '../../common/bookmark-password.js'
+import createTitle from '../../common/create-title.jsx'
 import Modal from '../common/modal'
 import InputAutoFocus from '../common/input-auto-focus'
 
@@ -13,6 +14,7 @@ const FormItem = Form.Item
 
 export default function TermInteractiveUI ({
   opts,
+  tab,
   onSend,
   onClose
 }) {
@@ -125,6 +127,16 @@ export default function TermInteractiveUI ({
     <Modal
       {...props}
     >
+      {tab && (
+        <Button
+          type='link'
+          className='pd0 mg1b'
+          style={{ maxWidth: '100%', height: 'auto', whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'left' }}
+          onClick={() => window.store.clickTab(tab.id, tab.batch)}
+        >
+          {createTitle(tab, true, { ...window.store.config, onlyShowTitleInTab: false })}
+        </Button>
+      )}
       {
         opts.options?.mode === 'confirm'
           ? renderConfirmBody()

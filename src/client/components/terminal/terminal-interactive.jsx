@@ -224,10 +224,12 @@ export default function TermInteractive () {
     return null
   }
 
+  const tab = window.store.tabs.find(tab => tab.id === current.tabId)
   return (
     <TermInteractiveUI
       key={current.id}
       opts={current}
+      tab={tab}
       onSend={onSend}
       onClose={onClose}
     />
