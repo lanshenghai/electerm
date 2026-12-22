@@ -618,6 +618,7 @@ export default class AttachAddonCustom {
       if (this._pendingWrite !== parsed) return
       this._pendingWrite = null
       this._recordLineBaseline()
+      this.term?.parent?.onTerminalWrite?.()
     }
     this._pendingWrite = parsed
     return this.term.write(data, parsed)
@@ -823,7 +824,6 @@ export default class AttachAddonCustom {
     // once per flush instead of once per chunk.
     term.parent?.onOutputActivity?.(this._lastFlushTime, this._lastInputTime, data.length)
     term.parent?.notifyOnData()
-    term.parent?.onTerminalWrite?.()
   }
 
   // Best-effort bookkeeping of what sits on the current command line. Only

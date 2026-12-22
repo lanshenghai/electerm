@@ -1,7 +1,7 @@
 .layout-wrap
 .layout-item
   position absolute
-  background var(--main)
+  background var(--surface-bg)
   &.drag-over
     border 2px solid var(--primary)
 .layout-item
@@ -35,7 +35,7 @@
     content ''
     position absolute
   &::after
-    background unquote('color-mix(in srgb, var(--text) 8%, transparent)')
+    background var(--handle-color)
   &.layout-handle-x
     cursor col-resize
     &::before
@@ -65,17 +65,17 @@
   &:hover
   &:focus-visible
     &::after
-      background unquote('color-mix(in srgb, var(--primary) 30%, transparent)')
+      background var(--handle-color-hover)
       mask-image none
   &.dragging
     &::after
-      background unquote('color-mix(in srgb, var(--primary) 45%, transparent)')
+      background var(--handle-color-active)
       mask-image none
 
 .layout-handle-grip
   position absolute
   pointer-events none
-  background unquote('color-mix(in srgb, var(--text) 18%, transparent)')
+  background var(--border-color-strong)
   .layout-handle-x &
     width 2px
     height 20px

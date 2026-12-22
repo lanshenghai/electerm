@@ -61,6 +61,10 @@ export const suggestionsMixin = {
     return this.props.config.showCmdSuggestions && this.props.tab.id === this.props.activeTabId
   },
 
+  isCommandInput () {
+    return this.term?.buffer?.active?.type !== 'alternate' && !this.cmdAddon?.commandRunning
+  },
+
   closeSuggestions () {
     this.waitingForInputEcho = false
     if (this.props.tab.id !== this.props.activeTabId) return
@@ -200,6 +204,7 @@ export const suggestionsMixin = {
    * do not.
    */
   handleInputEvent (d) {
+    if (!this.isCommandInput()) return
     const line = this.typedLine || emptyTypedLine()
     // Ctrl+D on an empty line is EOF, which ends the shell like `exit`. Typed
     // anywhere else it is delete-char, so only an empty line counts.
@@ -252,11 +257,32 @@ export const suggestionsMixin = {
     this.handleInputEvent(d)
     const suggestions = refsStatic.get('terminal-suggestions')
     if (suggestions?.state?.passwordMode) return
-    if (this.canShowSuggestions()) {
-      this._debouncedOpenSuggestions()
+    if (this.canShowSuggestions() && this.isCommandInput()) {
+      if (this.shouldRefreshCommandSuggestions(d, suggestions)) {
+        this._debouncedOpenSuggestions()
+      } else {
+        this.waitingForInputEcho = false
+        this._openSuggestionsDebounced?.cancel()
+      }
     } else {
       this.closeSuggestions()
     }
+  },
+
+  isSuggestionTriggerInput (d) {
+    if (!d || d === '\r' || d === '\n' || d === '\t' || d.includes('\x1b')) {
+      return false
+    }
+    return [...d].some(ch => ch >= ' ' && ch !== '\x7f')
+  },
+
+  isSuggestionEditInput (d) {
+    return d === '\x7f' || d === '\b'
+  },
+
+  shouldRefreshCommandSuggestions (d, suggestions) {
+    if (this.isSuggestionTriggerInput(d)) return true
+    return suggestions?.state?.showSuggestions && this.isSuggestionEditInput(d)
   },
 
   onData (d) {
@@ -273,9 +299,19 @@ export const suggestionsMixin = {
       }
       return
     }
-    if (this.canShowSuggestions()) {
+    if (this.canShowSuggestions() && this.isCommandInput()) {
       if (d === '\r' || d === '\n') {
         this.closeSuggestions()
+        return
+      }
+      // WindTerm-like behavior: automatic command suggestions are opened or
+      // refreshed only by fresh editable input. Cursor keys, Tab completion,
+      // function keys and other escape sequences belong to the shell/terminal
+      // program; after Esc closes the picker, walking shell history with
+      // Up/Down must not re-open it from the echoed buffer line.
+      if (!this.shouldRefreshCommandSuggestions(d, suggestions)) {
+        this.waitingForInputEcho = false
+        this._openSuggestionsDebounced?.cancel()
         return
       }
       // Debounce the suggestion opening to avoid expensive work
@@ -298,7 +334,14 @@ export const suggestionsMixin = {
       return
     }
     const suggestions = refsStatic.get('terminal-suggestions')
-    if ((this.waitingForInputEcho || suggestions?.state?.showSuggestions) && !suggestions?.state?.passwordMode) {
+    if (suggestions?.state?.passwordMode) return
+    if (!this.isCommandInput()) {
+      this.waitingForInputEcho = false
+      this._openSuggestionsDebounced?.cancel()
+      if (suggestions?.state?.showSuggestions) this.closeSuggestions()
+      return
+    }
+    if (this.waitingForInputEcho || suggestions?.state?.showSuggestions) {
       this._debouncedOpenSuggestions()
     }
   },
@@ -308,7 +351,7 @@ export const suggestionsMixin = {
   _debouncedOpenSuggestions () {
     if (!this._openSuggestionsDebounced) {
       this._openSuggestionsDebounced = debounce(() => {
-        if (!this.canShowSuggestions()) return
+        if (!this.canShowSuggestions() || !this.isCommandInput()) return
         // The password picker owns the dropdown while it is up. This
         // refresh may have been scheduled before it opened - switching tabs
         // feeds the input pipeline an empty event, and the restore opens the

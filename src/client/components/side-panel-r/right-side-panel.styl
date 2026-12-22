@@ -10,9 +10,9 @@
   // footer) and term-fullscreen.styl (rdp/vnc/spice fullscreen hides it).
   bottom 36px
   z-index 200
-  background var(--main)
+  background var(--surface-bg)
   color var(--text)
-  border-left 1px solid var(--main-darker)
+  border-left 1px solid var(--border-color-strong)
   // Pinned is a dock, not an overlay: it owns the whole right column, top to
   // bottom. The layout squeezes the terminal out of the way instead
   // (layout.jsx reserves rightPanelWidth), so covering the footer is intended.
@@ -25,7 +25,7 @@
     right auto
     display block
 .right-panel-title
-  border-bottom 1px solid var(--main-darker)
+  border-bottom 1px solid var(--border-color-strong)
 .right-side-panel-controls
   color var(--text)
   font-size 16px

@@ -2,9 +2,10 @@ import { auto } from 'manate/react'
 import {
   Select,
   Dropdown,
-  Badge
+  Badge,
+  Button
 } from 'antd'
-import { BarChartOutlined, TranslationOutlined, DoubleRightOutlined, FunctionOutlined } from '@ant-design/icons'
+import { BarChartOutlined, BulbFilled, BulbOutlined, TranslationOutlined, DoubleRightOutlined, FunctionOutlined } from '@ant-design/icons'
 import './footer.styl'
 import { statusMap, terminalSerialType } from '../../common/constants'
 import BatchInput from './batch-input'
@@ -211,6 +212,24 @@ export default auto(function FooterEntry (props) {
     )
   }
 
+  function renderCmdSuggestionsToggle () {
+    const { store } = props
+    const enabled = !!store.config.showCmdSuggestions
+    const label = e('showCmdSuggestions')
+    return (
+      <Button
+        type='text'
+        size='small'
+        icon={enabled ? <BulbFilled /> : <BulbOutlined />}
+        className='terminal-footer-unit terminal-footer-suggestions'
+        title={label}
+        aria-label={label}
+        aria-pressed={enabled}
+        onClick={() => store.setConfig({ showCmdSuggestions: !enabled })}
+      />
+    )
+  }
+
   function handleShowSidebar () {
     window.store.toggleLeftSideBar()
   }
@@ -266,6 +285,7 @@ export default auto(function FooterEntry (props) {
         {inActiveFileManager && <TransferFooter key={props.store.activeTabId} store={props.store} />}
         {showTerminal && !isAIDisabled() && renderAIIcon()}
         {showTerminal && renderCmdHistory()}
+        {showTerminal && renderCmdSuggestionsToggle()}
         {showTerminal && renderQuickCommands()}
         {showTerminal && <QmRunStatus store={props.store} />}
         <QmRunInTabs store={props.store} />

@@ -31,6 +31,7 @@ export class CommandTrackerAddon {
     this.cwd = ''
     this.powerShellVersion = null
     this.shellIntegrationActive = false
+    this.commandRunning = false
 
     // Event callbacks for shell integration events
     this._onCommandExecuted = null // Called when OSC 633;E is received
@@ -153,6 +154,7 @@ export class CommandTrackerAddon {
       case 'A': { // Prompt started — the previous command is done
         this.trackPrompt(false)
         this.shellIntegrationActive = true
+        this.commandRunning = false
         // Reset current command when new prompt appears
         this.currentCommand = ''
         for (const cb of this._promptListeners) {
@@ -170,6 +172,7 @@ export class CommandTrackerAddon {
         return true
 
       case 'C': // Command execution started
+        this.commandRunning = true
         this.clearPrompt()
         return true
 
@@ -183,6 +186,7 @@ export class CommandTrackerAddon {
         return true
 
       case 'E': // Command line
+        this.commandRunning = true
         this.clearPrompt()
         // The actual command being executed
         this.executedCommand = this._deserializeOscValue(args)

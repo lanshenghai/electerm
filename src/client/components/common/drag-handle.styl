@@ -3,11 +3,14 @@
   position absolute
   right 0
   top 0
-  width 3px
+  width 4px
   bottom 0
   // cursor ew-resize
   display none
   z-index 201
   overflow hidden
+  background var(--handle-color)
+  &:hover
+    background var(--handle-color-hover)
   &.dragging
-    background #08c
+    background var(--handle-color-active)

@@ -54,6 +54,11 @@
 .terminal-footer-history
   display flex
   align-items center
+.terminal-footer-suggestions
+  align-self center
+  margin-left 3px
+  &[aria-pressed=true]
+    color var(--primary)
 .terminal-footer-qm
   // Q is now an icon-only button (5px internal padding); reduce left
   // margin so the history icon stays roughly equidistant from AI and Q

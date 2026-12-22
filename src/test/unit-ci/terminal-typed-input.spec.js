@@ -79,6 +79,38 @@ describe('typed line', () => {
 })
 
 describe('suggestions mixin: the trusted typed line', () => {
+  test('alternate-screen input is ignored and a pending suggestion is discarded', async () => {
+    const { term, state } = await fakeTerm({ buffer: 'ls' })
+    const active = { type: 'normal' }
+    term.term = { buffer: { active } }
+    type(term, 'ls')
+    term._debouncedOpenSuggestions()
+    active.type = 'alternate'
+    term.onTerminalWrite()
+    term.handleInputEvent('i')
+    assert.equal(term.getTypedInput(), 'ls')
+    active.type = 'normal'
+    await sleep(150)
+    assert.deepEqual(state.opened, [])
+  })
+
+  test('suggestions resume at the shell prompt after a foreground command', async () => {
+    const { CommandTrackerAddon } = await import('../../client/components/terminal/command-tracker-addon.js')
+    const { term, state } = await fakeTerm({ buffer: 'ls' })
+    term.cmdAddon = new CommandTrackerAddon()
+    term.cmdAddon._handleOsc633('C')
+    type(term, 'ls')
+    assert.equal(term.getTypedInput(), '')
+    term._debouncedOpenSuggestions()
+    await sleep(150)
+    assert.deepEqual(state.opened, [])
+    term.cmdAddon._handleOsc633('A')
+    type(term, 'ls')
+    term._debouncedOpenSuggestions()
+    await sleep(150)
+    assert.deepEqual(state.opened, ['ls'])
+  })
+
   test('getTypedInput exposes the composed line while it proves itself', async () => {
     const { term } = await fakeTerm()
     assert.equal(term.getTypedInput(), '', 'an untouched line is empty, not unknown')

@@ -39,8 +39,9 @@ const normalizeQuery = query =>
  * - A query that appears literally in a command ("ha" in "ha-status") is
  *   typed verbatim: it outranks scattered subsequence matches ("h"..."a") in
  *   other commands.
- * - Otherwise matches score word starts (+10) and prefer earlier, tighter,
- *   shorter commands.
+ * - Otherwise matches score the longest contiguous run first: typing more
+ *   consecutive letters is a stronger relevance signal than scattered letters.
+ *   Word starts, earlier/tighter spans and shorter commands break ties.
  */
 export function scoreCommand (command, query) {
   const cmd = String(command || '').toLowerCase()
@@ -66,18 +67,26 @@ export function scoreCommand (command, query) {
   let qi = 0
   let prev = -1
   let first = -1
+  let run = 0
+  let longestRun = 0
   for (let ci = 0; ci < cmd.length && qi < q.length; ci++) {
     if (cmd[ci] !== q[qi]) continue
     const boundary = isBoundaryStart(cmd, ci)
     if (wordStartOnly && !boundary) continue
     if (first === -1) first = ci
     if (boundary) score += 10
-    if (ci === prev + 1) score += 10
+    if (ci === prev + 1) {
+      run++
+      score += 10
+    } else {
+      run = 1
+    }
+    longestRun = Math.max(longestRun, run)
     prev = ci
     qi++
   }
   if (qi < q.length) return -1
-  return 1000 + score - first - (prev - first) * 0.5 - cmd.length * 0.05
+  return 1000 + longestRun * 100 + score - first - (prev - first) * 0.5 - cmd.length * 0.05
 }
 
 const MAX_MATCHES = 50

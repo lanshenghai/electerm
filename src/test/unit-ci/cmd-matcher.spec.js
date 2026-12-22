@@ -63,6 +63,20 @@ describe('command fuzzy matcher', () => {
     )
   })
 
+  test('subsequence matches rank by longest consecutive run first', async () => {
+    const { matchCommands, scoreCommand } = await loadMatcher()
+    const twoConsecutive = 'show ab config c'
+    const scattered = 'show a config b config c'
+
+    assert.ok(
+      scoreCommand(twoConsecutive, 'abc') > scoreCommand(scattered, 'abc')
+    )
+    assert.deepEqual(
+      matchCommands([scattered, twoConsecutive], 'abc'),
+      [twoConsecutive, scattered]
+    )
+  })
+
   test('short queries only match word starts, keeping noise out', async () => {
     const { matchCommands } = await loadMatcher()
     // "s" must not surface "ls": its "s" sits mid-word

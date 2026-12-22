@@ -16,19 +16,31 @@
 
   &.kb-selected
     outline 1px dashed var(--primary)
+  &:hover
+    background var(--hover-bg)
+    color var(--text)
+    cursor pointer
   &.selected
   &.item-dragover
-  &:hover
-    background #000
-    color #eee
+    background var(--selection-bg)
+    color var(--text-light)
     cursor pointer
+    &::before
+      content ''
+      position absolute
+      left 0
+      top 3px
+      bottom 3px
+      width 2px
+      border-radius 2px
+      background var(--selection-border)
   &.item-dragover-top
     border 2px solid var(--primary)
   // ctrl/shift-click multi-selection for the right-click batch delete.
   // Same specificity as the hover/selected background above but declared
   // later, so a selected row keeps its highlight while hovered.
   &.multi-selected
-    background var(--main-lighter)
+    background var(--selection-bg-weak)
 .tree-item-title
   flex-grow 1
   display flex
@@ -110,7 +122,7 @@
   top 100%
   margin-top 4px
   background var(--main-dark)
-  border 1px solid var(--main)
+  border 1px solid var(--border-color)
   border-radius 4px
   padding 4px
   z-index 100
