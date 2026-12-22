@@ -63,7 +63,7 @@ describe('exit vs the teardown race', () => {
     cmdAddon.onCommandExecuted(cmd => window.store.addCmdHistory(cmd))
 
     // the prompt arms shell integration, so the mixin defers history to frames
-    term.write('\x1b]633;A\x07')
+    term.write('\x1b]633;A\x07$ ')
     await turn()
     assert.equal(cmdAddon.hasShellIntegration(), true)
 

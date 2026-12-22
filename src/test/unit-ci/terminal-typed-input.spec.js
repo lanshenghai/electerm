@@ -30,7 +30,10 @@ async function fakeTerm ({ buffer = '', prompt = '', shellIntegration = false } 
       state.bufferReads++
       return this.typedLine?.trusted && !this.typedLine.text ? prompt : buffer
     },
-    cmdAddon: { hasShellIntegration: () => shellIntegration },
+    cmdAddon: {
+      hasShellIntegration: () => shellIntegration,
+      getTrackedPromptInput: () => shellIntegration ? '' : null
+    },
     canShowSuggestions: () => true,
     getCursorPosition: () => ({ left: 1, top: 2, cellHeight: 16 }),
     openSuggestions: (pos, data) => state.opened.push(data),
@@ -94,21 +97,61 @@ describe('suggestions mixin: the trusted typed line', () => {
     assert.deepEqual(state.opened, [])
   })
 
-  test('suggestions resume at the shell prompt after a foreground command', async () => {
+  test('suggestions follow the tracked prompt through command execution and redraw', async () => {
+    const { Terminal } = require('@xterm/headless')
     const { CommandTrackerAddon } = await import('../../client/components/terminal/command-tracker-addon.js')
-    const { term, state } = await fakeTerm({ buffer: 'ls' })
+    const { term, state } = await fakeTerm()
+    const xterm = new Terminal({ allowProposedApi: true, cols: 12 })
+    term.term = xterm
+    term.getCurrentInput = (await loadMixin()).suggestionsMixin.getCurrentInput
     term.cmdAddon = new CommandTrackerAddon()
-    term.cmdAddon._handleOsc633('C')
-    type(term, 'ls')
-    assert.equal(term.getTypedInput(), '')
-    term._debouncedOpenSuggestions()
-    await sleep(150)
-    assert.deepEqual(state.opened, [])
-    term.cmdAddon._handleOsc633('A')
-    type(term, 'ls')
-    term._debouncedOpenSuggestions()
-    await sleep(150)
-    assert.deepEqual(state.opened, ['ls'])
+    xterm.loadAddon(term.cmdAddon)
+    const write = data => new Promise(resolve => xterm.write(data, resolve))
+
+    try {
+      await write('\x1b]633;A\x07host$ ')
+      assert.equal(term.isCommandInput(), true)
+      assert.equal(term.isCommandSuggestionSuppressed(), false)
+      await write('\x1b]633;E;vim\x07\x1b]633;C\x07\r\n')
+      term.onData('i')
+      await write('i\x1b]633;D;0\x07')
+      assert.equal(term.isCommandInput(), false)
+      assert.equal(term.isCommandSuggestionSuppressed(), true)
+      assert.equal(term.getTypedInput(), '')
+      assert.deepEqual(state.opened, [])
+
+      // An earlier OSC frame left integration active, but this prompt has
+      // no position marker (for example, after entering a nested shell).
+      await write('\r\nhost$ ')
+      assert.equal(term.cmdAddon.hasShellIntegration(), true)
+      assert.equal(term.cmdAddon.getTrackedPromptInput(), null)
+      assert.equal(term.isCommandSuggestionSuppressed(), false)
+      term.onData('p')
+      term.onData('w')
+      await write('pw')
+      await sleep(150)
+      assert.deepEqual(state.opened, ['pw'])
+      term.resetTypedLine()
+
+      await write('\r\n\x1b]633;A\x07\x1b]633;E;render_prompt\x07\x1b]633;C\x07host$ \x1b]633;B\x07')
+      const readPrompt = term.cmdAddon.getTrackedPromptInput.bind(term.cmdAddon)
+      let promptReads = 0
+      term.cmdAddon.getTrackedPromptInput = () => {
+        promptReads++
+        return readPrompt()
+      }
+      for (const ch of 'ls -la /tmp') {
+        term.onData(ch)
+        term.onTerminalWrite()
+      }
+      assert.equal(promptReads, 1, 'only the first keystroke checks the prompt synchronously')
+      await write('ls -la /tmp')
+      await sleep(150)
+      assert.equal(promptReads, 2, 'the debounced refresh reads the prompt once')
+      assert.deepEqual(state.opened, ['pw', 'ls -la /tmp'])
+    } finally {
+      xterm.dispose()
+    }
   })
 
   test('getTypedInput exposes the composed line while it proves itself', async () => {
@@ -188,7 +231,7 @@ describe('suggestions mixin: the trusted typed line', () => {
   })
 
   test('the suggestion query prefers the typed line over the buffer row', async () => {
-    const { term, state } = await fakeTerm({ buffer: '<HOST>exit' })
+    const { term, state } = await fakeTerm({ prompt: '<HOST>', buffer: '<HOST>exit' })
     type(term, 'exit')
     term._debouncedOpenSuggestions()
     await sleep(150)
@@ -197,13 +240,22 @@ describe('suggestions mixin: the trusted typed line', () => {
   })
 
   test('the suggestion query falls back to the buffer when untrusted', async () => {
-    const { term, state } = await fakeTerm({ buffer: 'ls -la' })
+    const { term, state } = await fakeTerm({ prompt: '$ ', buffer: '$ ls -la' })
     type(term, 'ls')
     term.handleInputEvent('\x1b[A')
     term._debouncedOpenSuggestions()
     await sleep(150)
     assert.deepEqual(state.opened, ['ls -la'])
     assert.ok(state.bufferReads >= 1)
+  })
+
+  test('echoed editor input on the normal screen does not open suggestions without shell integration', async () => {
+    const { term, state } = await fakeTerm({ buffer: 'ls' })
+    term.term = { buffer: { active: { type: 'normal' } } }
+    term.onData('l')
+    term.onData('s')
+    await sleep(150)
+    assert.deepEqual(state.opened, [])
   })
 
   test('an empty trusted line keeps the dropdown closed', async () => {

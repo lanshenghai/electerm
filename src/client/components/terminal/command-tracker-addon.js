@@ -31,7 +31,6 @@ export class CommandTrackerAddon {
     this.cwd = ''
     this.powerShellVersion = null
     this.shellIntegrationActive = false
-    this.commandRunning = false
 
     // Event callbacks for shell integration events
     this._onCommandExecuted = null // Called when OSC 633;E is received
@@ -126,6 +125,32 @@ export class CommandTrackerAddon {
       this.promptMarker?.line === buf.baseY + buf.cursorY
   }
 
+  getTrackedPromptInput () {
+    const buf = this.terminal?.buffer.active
+    const promptRow = this.promptMarker?.line
+    if (buf?.type !== 'normal' || !this.promptText || promptRow == null || promptRow < 0) return null
+
+    const cursorRow = buf.baseY + buf.cursorY
+    let row = cursorRow
+    let column = buf.cursorX
+    let input = ''
+    // A long input can wrap onto rows after the prompt. An explicit newline
+    // starts a different logical line, even if its text resembles a prompt.
+    while (row > promptRow) {
+      const line = buf.getLine(row)
+      if (!line?.isWrapped) return null
+      input = line.translateToString(false, 0, column) + input
+      row--
+      column = this.terminal.cols
+    }
+
+    const line = buf.getLine(promptRow)
+    if (row !== promptRow || column < this.promptColumn ||
+        line?.translateToString(true, 0, this.promptColumn).trimEnd() !== this.promptText) return null
+
+    return line.translateToString(false, this.promptColumn, column) + input
+  }
+
   dispose () {
     this.clearPrompt()
     this.terminal = null
@@ -154,7 +179,6 @@ export class CommandTrackerAddon {
       case 'A': { // Prompt started — the previous command is done
         this.trackPrompt(false)
         this.shellIntegrationActive = true
-        this.commandRunning = false
         // Reset current command when new prompt appears
         this.currentCommand = ''
         for (const cb of this._promptListeners) {
@@ -168,11 +192,11 @@ export class CommandTrackerAddon {
       }
 
       case 'B': // Command input started (after prompt)
+        this.shellIntegrationActive = true
         this.trackPrompt(true)
         return true
 
       case 'C': // Command execution started
-        this.commandRunning = true
         this.clearPrompt()
         return true
 
@@ -186,7 +210,6 @@ export class CommandTrackerAddon {
         return true
 
       case 'E': // Command line
-        this.commandRunning = true
         this.clearPrompt()
         // The actual command being executed
         this.executedCommand = this._deserializeOscValue(args)

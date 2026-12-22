@@ -1,4 +1,6 @@
 import { auto } from 'manate/react'
+import { useEffect, useState } from 'react'
+import { debounce } from 'lodash-es'
 import {
   Select,
   Dropdown,
@@ -26,6 +28,45 @@ import QmPrompt from '../quick-commands/qm-prompt'
 const e = window.translate
 
 const encodingOptions = encodes.map(value => ({ value, label: value.toUpperCase() }))
+
+function CmdSuggestionsToggle ({ pane, enabled, onToggle }) {
+  const [suppressed, setSuppressed] = useState(false)
+  const term = pane?.term
+
+  useEffect(() => {
+    if (!enabled || !term) {
+      setSuppressed(false)
+      return
+    }
+    const update = () => setSuppressed(pane.isCommandSuggestionSuppressed())
+    // Sample the active pane after bursts of output. Buffer switches are
+    // infrequent and should update the indicator immediately.
+    const refresh = debounce(update, 100, { maxWait: 250 })
+    const writes = term.onWriteParsed(refresh)
+    const buffers = term.buffer.onBufferChange(update)
+    update()
+    return () => {
+      refresh.cancel()
+      writes.dispose()
+      buffers.dispose()
+    }
+  }, [pane, term, enabled])
+
+  const label = e('showCmdSuggestions')
+  return (
+    <Button
+      type='text'
+      size='small'
+      icon={enabled ? <BulbFilled /> : <BulbOutlined />}
+      className='terminal-footer-unit terminal-footer-suggestions'
+      title={label}
+      aria-label={label}
+      aria-pressed={enabled}
+      data-suppressed={enabled && suppressed}
+      onClick={onToggle}
+    />
+  )
+}
 
 export default auto(function FooterEntry (props) {
   function handleInfoPanel () {
@@ -215,17 +256,12 @@ export default auto(function FooterEntry (props) {
   function renderCmdSuggestionsToggle () {
     const { store } = props
     const enabled = !!store.config.showCmdSuggestions
-    const label = e('showCmdSuggestions')
     return (
-      <Button
-        type='text'
-        size='small'
-        icon={enabled ? <BulbFilled /> : <BulbOutlined />}
-        className='terminal-footer-unit terminal-footer-suggestions'
-        title={label}
-        aria-label={label}
-        aria-pressed={enabled}
-        onClick={() => store.setConfig({ showCmdSuggestions: !enabled })}
+      <CmdSuggestionsToggle
+        key={`cmd-suggestions-${store.activeTabId}`}
+        pane={isLoading() ? null : refs.get('term-' + store.activeTabId)}
+        enabled={enabled}
+        onToggle={() => store.setConfig({ showCmdSuggestions: !enabled })}
       />
     )
   }

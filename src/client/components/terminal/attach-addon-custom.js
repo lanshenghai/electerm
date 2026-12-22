@@ -282,6 +282,11 @@ export default class AttachAddonCustom {
         base._sendData(data)
       }
       if (submitsInput(data)) {
+        // Some shells report prompts without a command-start marker. Drop
+        // the old prompt when the input is submitted, including quick commands.
+        if (data.endsWith('\r') || data.endsWith('\n')) {
+          this.term?.parent?.cmdAddon?.clearPrompt?.()
+        }
         // Keyboard, saved passwords and automation triggers share this write.
         // A response with its own Enter submits the same line as a typed Enter.
         if (this._passwordPromptDetected) {

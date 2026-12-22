@@ -20,6 +20,9 @@ import {
  */
 export const exitCloseWindow = 5000
 
+// Fallback for shells and network devices that do not emit prompt markers.
+const promptEnding = /(?:[$#>%] *|\] +|\) +|^\[[\w.~/:-]+\])$/u
+
 /**
  * Command suggestions: reading the current input straight from the terminal
  * buffer, positioning the dropdown at the cursor, and the password prompt
@@ -61,8 +64,12 @@ export const suggestionsMixin = {
     return this.props.config.showCmdSuggestions && this.props.tab.id === this.props.activeTabId
   },
 
-  isCommandInput () {
-    return this.term?.buffer?.active?.type !== 'alternate' && !this.cmdAddon?.commandRunning
+  isAlternateScreen () {
+    return this.term?.buffer?.active?.type === 'alternate'
+  },
+
+  isCommandInput (rendered) {
+    return !this.cmdAddon?.hasShellIntegration() || !this.isCommandSuggestionSuppressed(rendered)
   },
 
   closeSuggestions () {
@@ -161,6 +168,28 @@ export const suggestionsMixin = {
     return rendered !== this.inputBeforeTyping && rendered.endsWith(typed) ? typed : ''
   },
 
+  getCommandSuggestionInput () {
+    if (this.isAlternateScreen()) return null
+    const tracked = this.cmdAddon?.getTrackedPromptInput?.()
+    if (tracked != null) return tracked
+
+    // Echo also happens in editors on the normal screen. Require a
+    // recognizable prompt before typing and check it is still present.
+    const prompt = this.inputBeforeTyping
+    if (!prompt || !promptEnding.test(prompt)) return null
+    const rendered = this.getCurrentInput(true)
+    return rendered.startsWith(prompt) ? rendered.slice(prompt.length) : null
+  },
+
+  isCommandSuggestionSuppressed (rendered) {
+    if (this.isAlternateScreen()) return true
+    if (this.cmdAddon?.getTrackedPromptInput() != null) return false
+
+    rendered ??= this.getCurrentInput(true)
+    const prompt = this.inputBeforeTyping
+    return !promptEnding.test(rendered) && !(promptEnding.test(prompt || '') && rendered.startsWith(prompt))
+  },
+
   /**
    * Arm or clear the "the user ended this session" latch.
    * @param {boolean} value
@@ -194,6 +223,7 @@ export const suggestionsMixin = {
    */
   resetTypedLine () {
     this.typedLine = emptyTypedLine()
+    this.inputBeforeTyping = undefined
   },
 
   /**
@@ -204,16 +234,20 @@ export const suggestionsMixin = {
    * do not.
    */
   handleInputEvent (d) {
-    if (!this.isCommandInput()) return
+    if (this.isAlternateScreen()) return
     const line = this.typedLine || emptyTypedLine()
     // Ctrl+D on an empty line is EOF, which ends the shell like `exit`. Typed
     // anywhere else it is delete-char, so only an empty line counts.
     if (d === '\x04') {
-      this.setUserTypeExit(line.trusted === true && !line.text.trim())
+      this.setUserTypeExit(line.trusted === true && !line.text.trim() && this.isCommandInput())
       return
     }
     // Handle Enter - add command to history
     if (d === '\r' || d === '\n') {
+      if (!this.isCommandInput()) {
+        this.resetTypedLine()
+        return
+      }
       const currentCmd = this.getEchoedInput()
       // Exit commands record even with shell integration active: the shell's
       // 633;E frame for `exit` rides its final output burst, and the
@@ -236,8 +270,12 @@ export const suggestionsMixin = {
       this.closeSuggestions()
       return
     }
-    if (line.trusted && !line.text && d.length === 1 && d >= ' ' && d < '\x7f') {
-      this.inputBeforeTyping = this.getCurrentInput(true)
+    if (d === '\x03' || d === '\x15') {
+      this.inputBeforeTyping = undefined
+    } else if ((this.inputBeforeTyping === undefined || (line.trusted && !line.text)) && this.isSuggestionTriggerInput(d)) {
+      const rendered = this.getCurrentInput(true)
+      if (!this.isCommandInput(rendered)) return
+      this.inputBeforeTyping = rendered
     }
     this.typedLine = applyTypedInput(line, d)
   },
@@ -257,7 +295,7 @@ export const suggestionsMixin = {
     this.handleInputEvent(d)
     const suggestions = refsStatic.get('terminal-suggestions')
     if (suggestions?.state?.passwordMode) return
-    if (this.canShowSuggestions() && this.isCommandInput()) {
+    if (this.canShowSuggestions() && !this.isAlternateScreen()) {
       if (this.shouldRefreshCommandSuggestions(d, suggestions)) {
         this._debouncedOpenSuggestions()
       } else {
@@ -299,7 +337,7 @@ export const suggestionsMixin = {
       }
       return
     }
-    if (this.canShowSuggestions() && this.isCommandInput()) {
+    if (this.canShowSuggestions() && !this.isAlternateScreen()) {
       if (d === '\r' || d === '\n') {
         this.closeSuggestions()
         return
@@ -335,7 +373,7 @@ export const suggestionsMixin = {
     }
     const suggestions = refsStatic.get('terminal-suggestions')
     if (suggestions?.state?.passwordMode) return
-    if (!this.isCommandInput()) {
+    if (this.isAlternateScreen()) {
       this.waitingForInputEcho = false
       this._openSuggestionsDebounced?.cancel()
       if (suggestions?.state?.showSuggestions) this.closeSuggestions()
@@ -351,7 +389,7 @@ export const suggestionsMixin = {
   _debouncedOpenSuggestions () {
     if (!this._openSuggestionsDebounced) {
       this._openSuggestionsDebounced = debounce(() => {
-        if (!this.canShowSuggestions() || !this.isCommandInput()) return
+        if (!this.canShowSuggestions() || this.isAlternateScreen()) return
         // The password picker owns the dropdown while it is up. This
         // refresh may have been scheduled before it opened - switching tabs
         // feeds the input pipeline an empty event, and the restore opens the
@@ -359,14 +397,17 @@ export const suggestionsMixin = {
         // below must not close a picker it knows nothing about.
         const suggestions = refsStatic.get('terminal-suggestions')
         if (suggestions?.state?.passwordMode) return
-        // Prefer the keystroke line: the buffer read carries whatever prompt
-        // shape it can strip, and on network gear nothing is stripped, so the
-        // query would be `<HOST>exit` - no suggestion matches that, and an
-        // untouched device line is not empty either.
-        const data = this.getEchoedInput()
-        if (!data) {
+        const input = this.getCommandSuggestionInput()
+        if (input === null) {
           this.closeSuggestions()
-          this.waitingForInputEcho = Boolean(this.getTypedInput()) && !this.attachAddon?._passwordPromptDetected
+          return
+        }
+        const typed = this.getTypedInput()
+        const password = this.attachAddon?._passwordPromptDetected
+        const data = typed === null ? input : input.endsWith(typed) ? typed : ''
+        if (password || !data) {
+          this.closeSuggestions()
+          this.waitingForInputEcho = Boolean(typed) && !password
           return
         }
         this.waitingForInputEcho = false

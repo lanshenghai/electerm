@@ -6,7 +6,6 @@ import { appendMandatoryGuardrails } from '../ai/ai-guardrails'
 import { isAIDisabled } from '../../common/ai-feature'
 import { matchCommands } from '../../common/cmd-matcher'
 import { backspaceSequence } from '../../common/terminal-key-sequences'
-import { endsWithBoundary } from './typed-line'
 import classnames from 'classnames'
 import {
   LoadingOutlined
@@ -277,6 +276,8 @@ export default class TerminalCmdSuggestions extends Component {
       }
       return
     }
+    const { key } = event
+    if (key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'Enter') return
     const passwordMode = this.state.passwordMode
     // The key handler must rank against the list actually on screen: in
     // password mode that is the stored-password list, not the command list.
@@ -320,22 +321,16 @@ export default class TerminalCmdSuggestions extends Component {
       if (!this.state.navigated) return
       if (!passwordMode) {
         const terminal = refs.get('term-' + window.store.activeTabId)
-        // Prefer the keystroke line when it proves itself: on network gear
-        // the rendered row carries an unstripped device prompt (`<HOST>exit`),
-        // so equality against the buffer never matches and this Enter used to
-        // fall through to a backspace rewrite that executed nothing.
-        const typed = terminal?.getTypedInput?.() ?? null
-        const currentInput = typed !== null ? typed : (terminal?.getCurrentInput?.() || '')
+        const currentInput = terminal?.getTypedInput?.() ?? terminal?.getCommandSuggestionInput()
         // The highlighted command is already the whole input line, so
         // there is nothing left to insert: this Enter belongs to the
         // shell - let it run the command (the dropdown then closes
         // through the normal '\r' path in the suggestions mixin).
         if (item.command === currentInput) return
-        // Untrusted line: the buffer read is all there is and may carry an
-        // unstripped prompt. Recognize "the line already ends with the
-        // highlighted command" at a word or prompt boundary; the boundary
-        // check keeps `myexit` from matching the suggestion `exit`.
-        if (typed === null && endsWithBoundary(currentInput, item.command)) return
+        if (currentInput == null) {
+          terminal?.closeSuggestions()
+          return
+        }
       }
       // Password mode sends password + Enter on select, same as a mouse
       // click on the row, so the highlighted password is what gets sent.
@@ -389,7 +384,11 @@ export default class TerminalCmdSuggestions extends Component {
     // device prompt, and a backspace count taken from it would eat the
     // prompt along with the input.
     const typed = terminal.getTypedInput?.() ?? null
-    const currentInput = typed !== null ? typed : (terminal.getCurrentInput() || '')
+    const currentInput = typed ?? terminal.getCommandSuggestionInput()
+    if (currentInput === null) {
+      terminal.closeSuggestions()
+      return
+    }
     let txt = ''
     if (currentInput && command.startsWith(currentInput)) {
       txt = command.slice(currentInput.length)
@@ -411,7 +410,7 @@ export default class TerminalCmdSuggestions extends Component {
     // which the echo will keep honest.
     terminal.invalidateTypedLine?.()
     terminal.term.focus()
-    this.closeSuggestions()
+    terminal.closeSuggestions()
   }
 
   processCommands = (commands = [], type, uniqueCommands, res) => {

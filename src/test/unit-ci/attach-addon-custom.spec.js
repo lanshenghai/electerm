@@ -42,6 +42,17 @@ test('ConPTY reports leave idle input alone without clearing a history recall', 
   assert.equal(addon._pendingInputUnknown, true)
 })
 
+test('a submitted quick command invalidates the previous shell prompt', async t => {
+  const { addon, sent } = await expectTerminal(t)
+  let cleared = 0
+  addon.term.parent.cmdAddon = { clearPrompt: () => { cleared++ } }
+  addon.sendToServer('v')
+  assert.equal(cleared, 0)
+  addon._sendData('vim\r')
+  assert.equal(cleared, 1)
+  assert.deepEqual(sent, ['v', 'vim\r'])
+})
+
 test('Expect finds literal text anywhere in a split, colored prompt', async t => {
   const { queue, addon, sent } = await expectTerminal(t)
   const result = queue.runExpectSteps({ prompt: '[Continue?]', response: 'yes' }, addon, () => {

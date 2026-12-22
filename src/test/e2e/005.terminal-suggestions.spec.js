@@ -19,13 +19,34 @@ describe('Terminal Suggestions Dropdown', function () {
       })
     })
   })
-  it.afterAll(async () => {
-    await client.evaluate(() => {
-      return window.store.setConfig({
-        showCmdSuggestions: false
-      })
-    })
-    await electronApp.close()
+  it.afterEach(async () => {
+    await electronApp?.close()
+    electronApp = undefined
+  })
+
+  it('shows a different bulb color when suggestions are suppressed', async function () {
+    const bulb = client.locator('.terminal-footer-suggestions:visible')
+    const write = data => client.evaluate(data => new Promise(resolve => {
+      window.refs.get('term-' + window.store.activeTabId).term.write(data, resolve)
+    }), data)
+
+    await expect(bulb).toHaveCount(1)
+    await expect(bulb).toHaveAttribute('aria-pressed', 'true')
+    await write('\r\n\x1b]633;A\x07test$ \x1b]633;B\x07')
+    await expect(bulb).toHaveAttribute('data-suppressed', 'false')
+    const enabledColor = await bulb.evaluate(el => window.getComputedStyle(el).color)
+    await write('\x1b[?1049h')
+    await expect(bulb).toHaveAttribute('data-suppressed', 'true')
+    await expect(bulb).toHaveAttribute('aria-pressed', 'true')
+    await expect(bulb).not.toHaveCSS('color', enabledColor)
+    await write('\x1b[?1049l\r\n\x1b]633;A\x07test$ \x1b]633;B\x07')
+    await expect(bulb).toHaveAttribute('data-suppressed', 'false')
+    await expect(bulb).toHaveCSS('color', enabledColor)
+    await bulb.click()
+    await expect(bulb).toHaveAttribute('aria-pressed', 'false')
+    await bulb.click()
+    await expect(bulb).toHaveAttribute('aria-pressed', 'true')
+    await expect(bulb).toHaveCount(1)
   })
 
   it('should show suggestions based on command history and handle deletion', async function () {
@@ -259,6 +280,8 @@ describe('Terminal Suggestions Dropdown', function () {
     // ---- Phase 2: an explicit selection still accepts - the first
     // ArrowDown lands on the first row (it must not skip over it) and a
     // second press moves to the second; Enter completes to the highlight
+    // Cursor input invalidates the keystroke line before the query starts.
+    await client.keyboard.press('ArrowLeft')
     await client.keyboard.type('echo zz')
     await delay(400)
     await expect(dropdown).toBeVisible()
@@ -275,6 +298,7 @@ describe('Terminal Suggestions Dropdown', function () {
     await expect(dropdown).toBeHidden()
     lines = await readBufferLines()
     expect(lines.some(line => /echo zz[12]$/.test(line))).toBe(true)
+    expect(lines.some(line => /^zz[12]$/.test(line))).toBe(false)
     // ---- Phase 3: pointing at a row with the mouse is an explicit
     // selection too - hover moves the highlight and Enter accepts it
     await client.keyboard.press('Control+c')

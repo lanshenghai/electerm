@@ -59,6 +59,8 @@
   margin-left 3px
   &[aria-pressed=true]
     color var(--primary)
+    &[data-suppressed=true]
+      color var(--warn)
 .terminal-footer-qm
   // Q is now an icon-only button (5px internal padding); reduce left
   // margin so the history icon stays roughly equidistant from AI and Q
