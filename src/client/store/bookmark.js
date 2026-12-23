@@ -5,6 +5,24 @@
 import uid from '../common/uid.js'
 import { publishWidgetEvent } from '../common/widget-tab-events.js'
 
+function openBookmarkTab (bookmarkId, panel) {
+  const { store } = window
+  const tabId = store.onSelectBookmark(bookmarkId)
+  if (typeof tabId === 'string') {
+    publishWidgetEvent('bookmarkOpen', { bookmarkId, tabId, panel })
+  }
+  return tabId
+}
+
+// The prompt is a browser-only JSX module and this store file is also loaded
+// by the node unit tests, so the component is pulled in only when a
+// duplicate is actually found. `promptFn` is the seam a test uses to observe
+// the prompt without a DOM.
+function promptBookmarkOpen (args) {
+  return import('../components/common/bookmark-session-prompt.jsx')
+    .then(({ promptBookmarkSession }) => promptBookmarkSession(args))
+}
+
 export default Store => {
   Store.prototype.handleGetSerials = async function () {
     const { store } = window
@@ -20,13 +38,31 @@ export default Store => {
     return window.store.setItems('bookmarks', items)
   }
 
-  Store.prototype.openBookmarks = function (ids, panel) {
+  Store.prototype.openBookmarks = function (ids, panel, promptFn = promptBookmarkOpen) {
     const { store } = window
-    for (const bookmarkId of ids) {
-      const tabId = store.onSelectBookmark(bookmarkId)
-      if (typeof tabId === 'string') {
-        publishWidgetEvent('bookmarkOpen', { bookmarkId, tabId, panel })
+    // Opening one bookmark that already has a session open asks first: jump
+    // to one of them, or open another. Bulk opens (a whole category, a multi
+    // pick) keep opening everything — a dialog per bookmark would be a storm.
+    if (ids.length === 1) {
+      const bookmarkId = ids[0]
+      const tabs = (store.tabs || []).filter(
+        tab => tab.from === 'bookmarks' && tab.srcId === bookmarkId
+      )
+      if (tabs.length) {
+        return promptFn({
+          tabs,
+          onJump: tab => {
+            // same semantics as clicking the tab itself, and as the edit
+            // flow's "focus the existing tab"
+            store.clickTab(tab.id, tab.batch ?? 0)
+            publishWidgetEvent('bookmarkOpen', { bookmarkId, tabId: tab.id, panel })
+          },
+          onOpenNew: () => openBookmarkTab(bookmarkId, panel)
+        })
       }
+    }
+    for (const bookmarkId of ids) {
+      openBookmarkTab(bookmarkId, panel)
     }
   }
 
