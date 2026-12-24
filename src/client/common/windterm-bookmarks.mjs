@@ -1,3 +1,5 @@
+const windTermHomeDirectory = '$' + '{HomeDir}'
+
 const defaultPorts = new Map([
   ['ssh', 22],
   ['telnet', 23]
@@ -105,7 +107,7 @@ function shellRecord (target, args, directory, title, groups, platform) {
     type: 'local',
     [fields[0]]: executable,
     [fields[1]]: argv,
-    startDirectoryLocal: cwd === '${HomeDir}' || cwd === '$(HomeDir)' ? '' : cwd,
+    startDirectoryLocal: cwd === windTermHomeDirectory || cwd === '$(HomeDir)' ? '' : cwd,
     title: asText(title),
     groups
   }
@@ -271,7 +273,7 @@ export function buildWindTermSession (record, platform) {
       'session.protocol': 'Shell',
       'session.target': record[exec],
       'process.arguments': joinShellArguments(record[args], platform === 'win32'),
-      'process.workingDirectory': record.startDirectoryLocal || '${HomeDir}'
+      'process.workingDirectory': record.startDirectoryLocal || windTermHomeDirectory
     }
   }
   return {
