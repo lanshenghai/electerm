@@ -496,13 +496,11 @@ export default class TerminalCmdSuggestions extends Component {
     )
   }
 
-  renderSticky (pos) {
+  renderSticky (pos, showAI) {
     const {
       reverse
     } = this.state
-    if (isAIDisabled()) {
-      return null
-    }
+    if (!showAI) return null
     if (
       (pos === 'top' && !reverse) ||
       (pos === 'bottom' && reverse)
@@ -524,6 +522,8 @@ export default class TerminalCmdSuggestions extends Component {
     const suggestions = passwordMode
       ? this.getPasswordSuggestions()
       : this.getSuggestions()
+    const showAI = !passwordMode && !isAIDisabled() && !window.store.aiConfigMissing()
+    if (!suggestions.length && !showAI) return null
     // The list can shrink while the highlight sits past its end (query
     // changed between renders); clamp so the highlight never points past
     // the last row, and an empty list selects nothing.
@@ -539,25 +539,27 @@ export default class TerminalCmdSuggestions extends Component {
     })
     return (
       <div className={cls} style={cursorPosition}>
-        {!passwordMode && this.renderSticky('top')}
-        <div className='terminal-suggestions-list'>
-          {
-            suggestions.map((item, index) => {
-              return (
-                <SuggestionItem
-                  key={item.id}
-                  item={item}
-                  index={index}
-                  selected={index === highlightIndex}
-                  onSelect={this.handleSelect}
-                  onHover={passwordMode ? undefined : this.handleHover}
-                  onDelete={this.handleDelete}
-                />
-              )
-            })
-          }
-        </div>
-        {!passwordMode && this.renderSticky('bottom')}
+        {this.renderSticky('top', showAI)}
+        {suggestions.length > 0 && (
+          <div className='terminal-suggestions-list'>
+            {
+              suggestions.map((item, index) => {
+                return (
+                  <SuggestionItem
+                    key={item.id}
+                    item={item}
+                    index={index}
+                    selected={index === highlightIndex}
+                    onSelect={this.handleSelect}
+                    onHover={passwordMode ? undefined : this.handleHover}
+                    onDelete={this.handleDelete}
+                  />
+                )
+              })
+            }
+          </div>
+        )}
+        {this.renderSticky('bottom', showAI)}
       </div>
     )
   }

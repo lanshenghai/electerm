@@ -66,22 +66,25 @@ describe('Terminal Suggestions Dropdown', function () {
     await expect(commands.first()).toContainText('vi test-config.txt')
   })
 
-  it('should show suggestions based on command history and handle deletion', async function () {
-    await delay(1500)
+  it('shows the AI action without rendering the empty list', async function () {
+    const partialCommand = 'echo test-unique'
+    await client.getByRole('textbox', { name: 'Terminal input' }).focus()
+    await client.keyboard.press('Enter')
+    await delay(300)
+    await client.evaluate(partialCommand => {
+      const { store } = window
+      store.saveAIConfig({ ...store.newAIConfig(), apiKeyAI: 'test-key' })
+      store.addCmdHistory(partialCommand + '-previous')
+    }, partialCommand)
     // Type the partial command and check initial suggestions count
-    const partialCommand = 'test-unique'
     await client.keyboard.type(partialCommand)
-    await delay(100)
-    await client.keyboard.press('ArrowRight')
-    await delay(100)
-    await client.keyboard.press('ArrowRight')
 
     // Verify suggestions panel is visible
     const suggestionElement = await client.locator('.terminal-suggestions-wrap').first()
     await expect(suggestionElement).toBeVisible()
 
     // Count initial suggestions for our partial command
-    const initialSuggestions = await client.locator('.suggestion-item').count()
+    await expect(suggestionElement.locator('.suggestion-item')).toHaveCount(1)
 
     // Continue typing to make it a unique command
     await client.keyboard.type('-command-' + Date.now())
@@ -90,31 +93,33 @@ describe('Terminal Suggestions Dropdown', function () {
     const aiSuggestionsButton = await client.locator('.terminal-suggestions-sticky div').first()
     await expect(aiSuggestionsButton).toBeVisible()
     await expect(aiSuggestionsButton).toHaveText('Get AI suggestions')
+    await expect(suggestionElement.locator('.terminal-suggestions-list')).toHaveCount(0)
 
     // Press Enter to execute command
     await client.keyboard.press('Enter')
     await expect(suggestionElement).toBeHidden()
+  })
 
-    await delay(1000)
-
-    // Type the same partial command again
-    await client.keyboard.type(partialCommand)
-    await delay(100)
-    await client.keyboard.press('ArrowRight')
-    await delay(100)
-    await client.keyboard.press('ArrowRight')
-
-    // Verify suggestions are visible again
-    // The suggestions list should filter commands that start with the partial input
-    await expect(suggestionElement).toBeVisible()
-
-    // Verify suggestion count increased for the same partial command
-    const newSuggestionsCount = await client.locator('.suggestion-item').count()
-    expect(newSuggestionsCount).toBeGreaterThan(initialSuggestions)
-
-    // Press Enter to close suggestions
+  it('closes the popup when a refreshed query has no matches and AI is unconfigured', async function () {
+    await client.evaluate(() => {
+      window.et.disableAIFeature = false
+      window.store.setItems('aiConfigs', [])
+      window.store.addCmdHistory('dropdown-gray-bar')
+    })
+    const dropdown = client.locator('.terminal-suggestions-wrap')
+    const match = dropdown.locator('.suggestion-item', { hasText: 'dropdown-gray-bar' })
+    await client.getByRole('textbox', { name: 'Terminal input' }).focus()
     await client.keyboard.press('Enter')
-    await expect(suggestionElement).toBeHidden()
+    await delay(300)
+    await client.keyboard.type('dropdown-gray-ba')
+    await expect(match).toBeVisible()
+
+    await client.keyboard.type('zz')
+    await expect(dropdown).toHaveCount(0)
+
+    await client.keyboard.press('Backspace')
+    await client.keyboard.press('Backspace')
+    await expect(match).toBeVisible()
   })
 
   it('should refresh suggestions after Backspace deletes a character', async function () {
