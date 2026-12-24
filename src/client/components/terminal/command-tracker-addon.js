@@ -31,6 +31,12 @@ export class CommandTrackerAddon {
     this.cwd = ''
     this.powerShellVersion = null
     this.shellIntegrationActive = false
+    // Whether this shell's integration reports the executed command line via
+    // OSC 633;E. Static per shell type, set by the startup queue once the
+    // shell is detected (commandTrackingShellTypes in shell.js). Default
+    // false: until told otherwise — and whenever no 633;A frame ever arrives —
+    // the manual Enter path is the one recording history.
+    this.commandTrackingSupported = false
 
     // Event callbacks for shell integration events
     this._onCommandExecuted = null // Called when OSC 633;E is received
@@ -320,5 +326,27 @@ export class CommandTrackerAddon {
    */
   hasShellIntegration () {
     return this.shellIntegrationActive
+  }
+
+  /**
+   * Mark whether this shell's integration reports the executed command line
+   * via OSC 633;E. The bash/zsh/fish scripts hook command execution and emit
+   * E for every command; the PowerShell and sh/ash scripts have no command
+   * hook and never emit it, so for those the manual Enter path must keep
+   * recording history.
+   */
+  setCommandTrackingSupported (supported) {
+    this.commandTrackingSupported = !!supported
+  }
+
+  /**
+   * Whether executed commands can be relied on to arrive via OSC 633;E: the
+   * shell's integration must support it *and* actually be active. The second
+   * condition matters when injection failed — no 633;A frame ever arrived —
+   * because then E will never come either, and hasCommandTracking() staying
+   * false keeps the manual Enter path recording instead of losing history.
+   */
+  hasCommandTracking () {
+    return this.commandTrackingSupported && this.shellIntegrationActive
   }
 }

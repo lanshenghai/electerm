@@ -261,7 +261,9 @@ class Store {
 
   get terminalCommandSuggestions () {
     const { store } = window
-    const historyCommands = store.terminalCommandHistory.map(item => item.cmd)
+    // Prompt list dedupes: first-occurrence wins (oldest-first).
+    // The sidebar shows the complete per-execution list; this is for suggestions.
+    const historyCommands = [...new Set(store.terminalCommandHistory.map(item => item.cmd))]
     const batchInputCommands = store.batchInputs || []
     const quickCommands = (store.quickCommands || []).reduce(
       (p, q) => {

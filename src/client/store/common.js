@@ -703,25 +703,38 @@ export default Store => {
     window.store.history = []
   }
 
-  Store.prototype.addCmdHistory = action(function (cmd) {
+  /**
+   * Record a command in the terminal command history - one record per execution.
+   *
+   * Each execution of a command creates a separate history entry, even if the
+   * same command is run multiple times. The left sidebar shows the complete
+   * list (no merging), while the prompt list (dropdown suggestions) dedupes.
+   *
+   * `tabId` attributes the run to one terminal tab: each record keeps
+   * `sessions: { [tabId]: lastUseTimeISO }` so the left panel's "current
+   * session" scope can show what ran in this tab and when. Pass the id of
+   * the tab the command was typed in, captured synchronously at the source -
+   * never `activeTabId` inside an async callback, which may point at a tab
+   * the user switched to in the meantime. Records without sessions (seeded
+   * and pre-attribution ones) stay visible in the global scope only.
+   * @param {string} cmd
+   * @param {string} [tabId]
+   */
+  Store.prototype.addCmdHistory = action(function (cmd, tabId) {
     if (!cmd || !cmd.trim()) {
       return
     }
     const { terminalCommandHistory } = window.store
-    const existing = terminalCommandHistory.find(item => item.cmd === cmd)
-    if (existing) {
-      existing.count = existing.count + 1
-      existing.lastUseTime = new Date().toISOString()
-    } else {
-      terminalCommandHistory.push({
-        id: uid(),
-        cmd,
-        count: 1,
-        lastUseTime: new Date().toISOString()
-      })
-    }
+    const now = new Date().toISOString()
+    terminalCommandHistory.push({
+      id: uid(),
+      cmd,
+      count: 1,
+      lastUseTime: now,
+      ...(tabId ? { sessions: { [tabId]: now } } : {})
+    })
     if (terminalCommandHistory.length > 200) {
-      // Delete oldest 20 items when history exceeds 100
+      // Delete oldest 20 items when history exceeds 200
       terminalCommandHistory.sort((a, b) => new Date(a.lastUseTime).getTime() - new Date(b.lastUseTime).getTime())
       terminalCommandHistory.splice(0, 20)
     }
@@ -729,10 +742,7 @@ export default Store => {
 
   Store.prototype.deleteCmdHistory = function (cmd) {
     const { terminalCommandHistory } = window.store
-    const idx = terminalCommandHistory.findIndex(item => item.cmd === cmd)
-    if (idx !== -1) {
-      terminalCommandHistory.splice(idx, 1)
-    }
+    window.store.terminalCommandHistory = terminalCommandHistory.filter(item => item.cmd !== cmd)
   }
 
   Store.prototype.clearAllCmdHistory = function () {
@@ -740,7 +750,27 @@ export default Store => {
   }
 
   Store.prototype.runCmdFromHistory = function (cmd) {
-    window.store.runQuickCommand(cmd)
-    window.store.addCmdHistory(cmd)
+    // Capture the tab synchronously: recording it from activeTabId later
+    // (e.g. in an async callback) would misattribute the run if the user
+    // switched tabs in between.
+    const tabId = window.store.activeTabId
+    const term = refs.get('term-' + tabId)
+    if (!term) {
+      // Nothing to run into (runQuickCommand no-ops on a missing ref), so
+      // there is no execution to record either.
+      return
+    }
+    // Note: runQuickCommand injects via attachAddon._sendData(cmd + '\r'),
+    // which bypasses xterm's onData, so handleInputEvent is NOT triggered.
+    // A tracking shell (bash/zsh/fish) emits its own 633;E frame for the
+    // re-run, which term-init.js's onCommandExecuted callback records — an
+    // explicit addCmdHistory here would double-record that execution.
+    // A manual-history shell (PowerShell, sh/ash, or an integration that
+    // never became active) emits no 633;E, so the explicit record is the
+    // only one that will happen.
+    if (!term.cmdAddon?.hasCommandTracking?.()) {
+      window.store.addCmdHistory(cmd, tabId)
+    }
+    window.store.runQuickCommand(cmd, false, tabId)
   }
 }

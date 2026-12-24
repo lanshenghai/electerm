@@ -12,6 +12,7 @@ import { CommandTrackerAddon } from '../command-tracker-addon.js'
 import { Osc52Addon } from '../osc52-addon.js'
 import { rendererTypes } from '../../../common/constants.js'
 import { isWin } from '../../../common/platform.js'
+import { isExitCommandLine } from '../typed-line.js'
 import { fileUrlToPath } from '../local-path-links.js'
 import { refsStatic } from '../../common/ref.js'
 import keyControlPressed from '../../../common/key-control-pressed.js'
@@ -70,9 +71,23 @@ export const initMixin = {
     const SerializeAddon = await loadSerializeAddon()
     this.serializeAddon = new SerializeAddon()
     this.cmdAddon.onCommandExecuted((cmd) => {
-      if (cmd && cmd.trim()) {
-        window.store.addCmdHistory(cmd.trim())
+      if (!cmd || !cmd.trim()) {
+        return
       }
+      // History stores one record per execution. The Enter path (see
+      // term-suggestions.js) already records `exit`/`logout`/`quit` when the
+      // user types them, and it raises the exit latch at the same moment;
+      // when the 633;E frame for that same execution arrives afterwards,
+      // recording it again would duplicate the row. The frame alone stays
+      // authoritative: an exit line with no latch (typed by a script, or an
+      // untrusted line) has no Enter-path record, so it still gets one here.
+      if (isExitCommandLine({ text: cmd, trusted: true }) && this.isUserTypeExit()) {
+        return
+      }
+      // The 633;D frame can arrive after the user switched tabs: record the
+      // command against the tab it was typed in (this one, fixed at init),
+      // never against whatever tab is active when the frame lands.
+      window.store.addCmdHistory(cmd.trim(), tab.id)
     })
     this.cmdAddon.onCwdChanged((cwd) => {
       if (!this.supportsLocalCwd || !this.props.sftpPathFollowSsh) this.setCwd(cwd)

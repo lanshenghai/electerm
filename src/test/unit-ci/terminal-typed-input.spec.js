@@ -19,19 +19,24 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 /**
  * A bare object standing in for the terminal component. `buffer` is what the
  * rendered row reads as (`getCurrentInput`); on network gear that row carries
- * the unstripped device prompt. `shellIntegration` arms the command tracker,
- * so the real `shouldUseManualHistory` decides who records history.
+ * the unstripped device prompt. `shellIntegration` arms the command tracker and
+ * `commandTrackingSupported` says whether its integration reports the command
+ * line (633;E), so the real `shouldUseManualHistory` decides who records.
  */
-async function fakeTerm ({ buffer = '', prompt = '', shellIntegration = false } = {}) {
+async function fakeTerm ({ buffer = '', prompt = '', shellIntegration = false, commandTrackingSupported = true } = {}) {
   const { suggestionsMixin } = await loadMixin()
   const state = { bufferReads: 0, opened: [] }
   const term = Object.assign({}, suggestionsMixin, {
+    // The Enter path attributes history to the submitting tab via
+    // props.tab.id; the methods that need more props are overridden below.
+    props: { tab: { id: 'test-tab' } },
     getCurrentInput () {
       state.bufferReads++
       return this.typedLine?.trusted && !this.typedLine.text ? prompt : buffer
     },
     cmdAddon: {
       hasShellIntegration: () => shellIntegration,
+      hasCommandTracking: () => shellIntegration && commandTrackingSupported,
       getTrackedPromptInput: () => shellIntegration ? '' : null
     },
     canShowSuggestions: () => true,
@@ -272,8 +277,9 @@ describe('suggestions mixin: exit with shell integration active', () => {
   // the session-end teardown disposes the terminal, and xterm parses writes
   // in a macrotask, so the frame can be discarded before the parser ever runs
   // and `exit` never reaches history. The keystroke line already proves the
-  // command at Enter, so it is recorded there too; addCmdHistory dedupes when
-  // the frame does arrive (slow teardown, nested shells).
+  // command at Enter, so it is recorded there too; the exit latch armed at
+  // that moment makes the frame path (term-init.js) skip the same execution
+  // if the frame does arrive late (slow teardown, nested shells).
 
   test('Enter records a typed exit even with shell integration active', async () => {
     const recorded = captureHistory()
@@ -298,6 +304,18 @@ describe('suggestions mixin: exit with shell integration active', () => {
     type(term, 'ls -la')
     term.handleInputEvent('\r')
     assert.deepEqual(recorded, [], 'the 633;E frame owns non-exit commands')
+  })
+
+  test('a half-active integration (no 633;E) falls back to manual recording', async () => {
+    const recorded = captureHistory()
+    // The PowerShell and sh/ash integrations report the cwd and prompt
+    // markers (633;A / 633;P) but hook no command execution, so 633;E never
+    // arrives. hasCommandTracking() is false for them, so the manual Enter
+    // path owns recording — with it off, nothing would land in history.
+    const { term } = await fakeTerm({ buffer: 'ls -la', shellIntegration: true, commandTrackingSupported: false })
+    type(term, 'ls -la')
+    term.handleInputEvent('\r')
+    assert.deepEqual(recorded, ['ls -la'])
   })
 
   test('an untrusted line proves nothing, even if it reads as exit', async () => {

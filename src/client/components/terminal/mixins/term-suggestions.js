@@ -253,12 +253,16 @@ export const suggestionsMixin = {
       // 633;E frame for `exit` rides its final output burst, and the
       // session-end teardown disposes the terminal before xterm's async
       // parser reaches that frame, so the frame can be discarded unprocessed.
-      // The keystroke line already proves the command here, so record it too;
-      // addCmdHistory dedupes when the frame does arrive (slow teardown).
+      // The keystroke line already proves the command here, so record it;
+      // the exit latch armed right below makes the frame path (term-init.js)
+      // skip the same execution if the frame does arrive late.
       if (currentCmd && currentCmd.trim() && (
         this.shouldUseManualHistory() || isExitCommandLine(line)
       )) {
-        window.store.addCmdHistory(currentCmd.trim())
+        // Synchronous path: the terminal that received Enter is the source
+        // session, so attribute it via this.props.tab.id (same pattern as
+        // recordQuickCommandInput below).
+        window.store.addCmdHistory(currentCmd.trim(), this.props.tab.id)
       }
       // The submitted line, taken from the keystrokes themselves: the rendered
       // row can not be parsed on network gear (see `typed-line.js`), and the
@@ -493,7 +497,7 @@ export const suggestionsMixin = {
   },
 
   shouldUseManualHistory () {
-    return !this.cmdAddon || !this.cmdAddon.hasShellIntegration()
+    return !this.cmdAddon || !this.cmdAddon.hasCommandTracking()
   },
 
   parse (rawText) {

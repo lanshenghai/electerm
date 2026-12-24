@@ -4,14 +4,16 @@
  * which icons appear, and in what order, is driven by `iconIds`
  * (from config.leftSideBarIcons). The "about", "hide sidebar" and
  * "file transfer" icons are not customizable — they are rendered
- * directly by the parent (sidebar/index.jsx). History is always available
- * beside Bookmarks so older configurations still have a history entry.
+ * directly by the parent (sidebar/index.jsx). History and command history
+ * are always available beside Bookmarks so older configurations still have
+ * their entries.
  */
 
 import {
   AppstoreOutlined,
   BookOutlined,
   CloudSyncOutlined,
+  CodeOutlined,
   HistoryOutlined,
   PictureOutlined,
   PieChartFilled,
@@ -33,6 +35,7 @@ export default function LeftSidebarIcons (props) {
     iconIds,
     handleClickBookmark,
     handleClickHistory,
+    handleClickCmdHistory,
     onNewSsh,
     openSetting,
     openSettingSync,
@@ -41,6 +44,7 @@ export default function LeftSidebarIcons (props) {
     closeBookmarks,
     bookmarksActive,
     historyActive,
+    cmdHistoryActive,
     themeActive,
     settingActive,
     syncActive,
@@ -109,6 +113,17 @@ export default function LeftSidebarIcons (props) {
         onClick={handleClickHistory}
       >
         <HistoryOutlined className='font20 iblock control-icon' />
+      </SideIcon>
+    ),
+    cmdHistory: (
+      <SideIcon
+        key='cmdHistory'
+        title={e('cmdHistory')}
+        active={cmdHistoryActive}
+        className='sidebar-panel-toggle cmd-history-sidebar-toggle'
+        onClick={handleClickCmdHistory}
+      >
+        <CodeOutlined className='font20 iblock control-icon' />
       </SideIcon>
     ),
     terminalThemes: (
@@ -186,5 +201,10 @@ export default function LeftSidebarIcons (props) {
   const historyIndex = ids.indexOf('bookmarks') + 1
   const visibleIds = [...ids]
   visibleIds.splice(historyIndex, 0, 'history')
+  // Command history follows session history in the icon bar. Neither id is
+  // part of a saved config (see left-sidebar-icon-defs.js), so this can not
+  // duplicate an icon the user placed themselves.
+  const cmdHistoryIndex = visibleIds.indexOf('history') + 1
+  visibleIds.splice(cmdHistoryIndex, 0, 'cmdHistory')
   return visibleIds.map(id => registry[id] || null)
 }

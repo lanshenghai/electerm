@@ -86,7 +86,15 @@ export default () => {
     addressBookmarksLocal: ls.getItemJSON(localAddrBookmarkLsKey, []),
     openResolutionEdit: false,
     resolutions: ls.getItemJSON(resolutionsLsKey, []),
-    // terminalCommandHistory: [{ id, cmd, count, lastUseTime }]
+    // terminalCommandHistory: [{ id, cmd, count, lastUseTime, sessions? }]
+    // One record PER EXECUTION: every run appends its own entry (count is
+    // always 1 for new records; records persisted by the old merge-on-write
+    // code may carry count > 1 and are still summed by the merged views).
+    // The left sidebar shows the complete list unmerged; the footer popover
+    // and the prompt-list suggestions derive merged views from it.
+    // `sessions` maps terminal tab id -> last use time (ISO string) and is
+    // optional: records without it (seeded, or recorded before attribution
+    // existed) appear in the global scope only.
     // Loaded from DB in initData
     terminalCommandHistory: [],
 

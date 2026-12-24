@@ -16,6 +16,7 @@ import SideIcon from './side-icon'
 import SidePanel from './side-panel'
 import LeftSidebarIcons from './left-sidebar-icons'
 import HistoryPanel from './history'
+import CmdHistory from '../footer/cmd-history'
 import TransferList from './transfer-list'
 import hasActiveInput from '../../common/has-active-input'
 import './sidebar.styl'
@@ -80,6 +81,7 @@ export default function Sidebar (props) {
 
   const handleClickBookmark = () => togglePanel('bookmarks')
   const handleClickHistory = () => togglePanel('history')
+  const handleClickCmdHistory = () => togglePanel('cmdHistory')
 
   const handleShowUpgrade = () => {
     window.store.upgradeInfo.showUpgradeModal = true
@@ -113,6 +115,7 @@ export default function Sidebar (props) {
   const themeActive = showSetting && settingTab === settingMap.terminalThemes
   const bookmarksActive = openedSideBar === 'bookmarks'
   const historyActive = openedSideBar === 'history'
+  const cmdHistoryActive = openedSideBar === 'cmdHistory'
   const widgetsActive = showSetting && settingTab === settingMap.widgets
   const closeBookmarks = () => {
     if (store.openedSideBar) store.handleCloseSidebar()
@@ -147,6 +150,7 @@ export default function Sidebar (props) {
           iconIds={leftSideBarIcons}
           handleClickBookmark={handleClickBookmark}
           handleClickHistory={handleClickHistory}
+          handleClickCmdHistory={handleClickCmdHistory}
           onNewSsh={openTool(onNewSsh)}
           openSetting={openTool(openSetting)}
           openSettingSync={openTool(openSettingSync)}
@@ -155,6 +159,7 @@ export default function Sidebar (props) {
           closeBookmarks={closeBookmarks}
           bookmarksActive={bookmarksActive}
           historyActive={historyActive}
+          cmdHistoryActive={cmdHistoryActive}
           themeActive={themeActive}
           settingActive={settingActive}
           syncActive={syncActive}
@@ -225,14 +230,21 @@ export default function Sidebar (props) {
         leftSideBarWidth={leftSideBarWidth}
         isMobile={isMobile}
       >
-        {historyActive
+        {cmdHistoryActive
           ? (
-            <div className='sidebar-panel history-panel animate-fast'>
-              <h2 className='sidebar-panel-heading pd2'>{e('history')}</h2>
-              <HistoryPanel />
+            <div className='sidebar-panel cmd-history-panel animate-fast'>
+              <h2 className='sidebar-panel-heading pd2'>{e('cmdHistory')}</h2>
+              <CmdHistory store={store} sidebar />
             </div>
             )
-          : <SideBarPanel />}
+          : historyActive
+            ? (
+              <div className='sidebar-panel history-panel animate-fast'>
+                <h2 className='sidebar-panel-heading pd2'>{e('history')}</h2>
+                <HistoryPanel />
+              </div>
+              )
+            : <SideBarPanel />}
       </SidePanel>
     </div>
   )

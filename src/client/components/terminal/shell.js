@@ -214,6 +214,21 @@ export const shellIntegrationTypes = new Set([
 ])
 
 /**
+ * Shell types whose integration script reports the executed command line via
+ * OSC 633;E. The bash/zsh/fish scripts hook command execution (DEBUG trap /
+ * preexec / fish_preexec) and emit 633;E for every command. The PowerShell and
+ * sh/ash scripts have no command hook — they can only report the cwd and a
+ * prompt marker (633;P / 633;A) — so 633;E never arrives for them. The command
+ * tracker uses this set to decide whether the manual Enter path must keep
+ * recording history; kept here, next to the scripts that define the behaviour.
+ */
+export const commandTrackingShellTypes = new Set([
+  'bash',
+  'zsh',
+  'fish'
+])
+
+/**
  * Wrap shell integration command for execution
  * Now simplified since output suppression is handled at the attach addon level
  * @param {string} cmd - Shell integration command

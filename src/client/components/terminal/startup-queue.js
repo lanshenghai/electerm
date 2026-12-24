@@ -19,7 +19,8 @@
 import {
   getShellIntegrationCommand,
   detectShellType,
-  shellIntegrationTypes
+  shellIntegrationTypes,
+  commandTrackingShellTypes
 } from './shell.js'
 import {
   createRestoreCwdCommand,
@@ -778,6 +779,15 @@ export class StartupQueue {
         })
       ])
     }
+
+    // Whether this shell's integration reports the executed command line
+    // (633;E). Set for every detected type — '' and `cmd` included — so a
+    // reused tracker can not keep a stale `true` from an earlier connection.
+    // The tracker additionally requires an active integration frame before
+    // trusting it, so a failed injection still falls back to manual recording.
+    this.cmdAddon?.setCommandTrackingSupported?.(
+      commandTrackingShellTypes.has(shellType)
+    )
 
     // '' means the far side never said what shell it runs: the probe channel
     // was refused, answered with a CLI error banner, or timed out. Guessing

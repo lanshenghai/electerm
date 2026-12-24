@@ -233,7 +233,11 @@ export default class TerminalCmdSuggestions extends Component {
     } = this.state
     if (aiSuggestions.length) {
       aiSuggestions.forEach(item => {
-        window.store.addCmdHistory(item.command, 'aiCmdHistory')
+        // No session attribution: the dropdown is a singleton shared by all
+        // tabs and closeSuggestions can fire long after a tab switch (see
+        // componentDidUpdate), so the originating tab can not be recovered.
+        // The command lands in the global history only.
+        window.store.addCmdHistory(item.command)
       })
     }
     this._suggestionsCache = null

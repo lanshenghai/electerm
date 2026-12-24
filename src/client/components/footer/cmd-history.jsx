@@ -1,14 +1,17 @@
 /**
  * cmd history panel with popover
  *
- * The panel has two homes: the footer popover (default) and the right side
- * panel. Which one it is in is a stored preference (store.cmdHistoryInRightPanel),
- * so the same component renders both — `inline` drops the trigger/popover and
- * lets the right panel's own container wrap the panel body.
+ * The panel has three homes: the footer popover (default), the right side
+ * panel, and the left sidebar. The right-panel home is a stored preference
+ * (store.cmdHistoryInRightPanel), so `inline` drops the trigger/popover and
+ * lets the right panel's own container wrap the panel body. `sidebar` renders
+ * its own layout instead: a current-session/global scope toggle, per-session
+ * last-use times, and fill-only single click. The footer and right panel keep
+ * their own behaviors.
  */
 
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
-import { Button, Empty, Popover } from 'antd'
+import { Button, Empty, Popover, Segmented, Tooltip } from 'antd'
 import { auto } from 'manate/react'
 import SwitchLabel from '../common/switch'
 import { copy } from '../../common/clipboard'
@@ -34,8 +37,31 @@ import './cmd-history.styl'
 const e = window.translate
 const SORT_BY_FREQ_KEY = 'electerm-cmd-history-sort-by-frequency'
 
+// Commands containing control characters (newline, tab, ...) can not be
+// filled into a terminal as one input line, so those rows only offer copy.
+// eslint-disable-next-line no-control-regex
+const hasControlChar = /[\x00-\x1f\x7f]/
+
+/**
+ * Sidebar row time label: HH:mm for today, MM-DD HH:mm before that.
+ * Unparseable input renders nothing rather than "Invalid Date".
+ */
+function formatSidebarTime (iso) {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) {
+    return ''
+  }
+  const pad = n => String(n).padStart(2, '0')
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  const now = new Date()
+  const sameDay = d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate()
+  return sameDay ? hm : `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hm}`
+}
+
 export default auto(function CmdHistory (props) {
-  const { store, inline } = props
+  const { store, inline, sidebar } = props
   const [keyword, setKeyword] = useState('')
   const [sortByFrequency, setSortByFrequency] = useState(() => {
     return getItemJSON(SORT_BY_FREQ_KEY, false)
@@ -55,6 +81,10 @@ export default auto(function CmdHistory (props) {
   // repurposed (open the right panel instead, when the history lives there) and
   // so that "move back to footer" can open it again from the store.
   const [open, setOpen] = useState(false)
+  // Sidebar mode only. "session" follows the active terminal tab; "global"
+  // merges every session. The panel mounts fresh on each open, so this also
+  // resets the scope to the plan's default every time.
+  const [scope, setScope] = useState('session')
   const { terminalCommandHistory } = store
 
   useEffect(() => {
@@ -62,16 +92,17 @@ export default auto(function CmdHistory (props) {
   }, [sortByFrequency])
 
   // "move back to footer" happens in the right panel, which cannot reach this
-  // component through props — it goes through the store, which needs a handle
+  // component through props — it goes through the store, which needs a handle.
+  // Neither docked home has a popover trigger, so neither registers one.
   useEffect(() => {
-    if (inline) {
+    if (inline || sidebar) {
       return
     }
     refsStatic.add('CmdHistory', {
       openPopover: () => setOpen(true)
     })
     return () => refsStatic.remove('CmdHistory')
-  }, [inline])
+  }, [inline, sidebar])
 
   // The menu hangs below its row, which for the last rows would put it past the
   // bottom of the window — the panel itself is not clipped, so lift the menu
@@ -219,7 +250,177 @@ export default auto(function CmdHistory (props) {
     window.store.moveCmdHistoryToRightPanel()
   }
 
-  const historyArray = (terminalCommandHistory || []).slice().reverse()
+  // ---- sidebar mode ----
+
+  /**
+   * Fill the command into the active terminal without running it (the
+   * inputOnly path of runQuickCommand sends no '\r' and focuses the terminal
+   * itself). Recording happens through the normal terminal paths when the
+   * user presses Enter there, so the fill itself must not record.
+   */
+  function handleSidebarRun (cmd) {
+    window.store.runQuickCommand(cmd, true)
+  }
+
+  /**
+   * Sidebar list rows: { id, cmd, time, fillable }. The sidebar shows the
+   * COMPLETE per-execution list — no merging: one row per recorded execution
+   * (id = record id, unique even for duplicate commands). Session scope only
+   * shows records with a use inside the active tab, with that use's time;
+   * global scope uses each record's last use in any session. Most recent first.
+   */
+  function getSidebarList () {
+    const { activeTabId } = store
+    const filtered = filterArray(terminalCommandHistory || [], keyword)
+    const res = []
+    for (const item of filtered) {
+      const time = scope === 'session'
+        ? (activeTabId ? item.sessions?.[activeTabId] : undefined)
+        : item.lastUseTime
+      if (!time) continue
+      res.push({
+        id: item.id,
+        cmd: item.cmd,
+        time,
+        fillable: !hasControlChar.test(item.cmd)
+      })
+    }
+    return res.sort(
+      (a, b) => (Date.parse(b.time) || 0) - (Date.parse(a.time) || 0)
+    )
+  }
+
+  function renderSidebar () {
+    const list = getSidebarList()
+    let emptyText
+    if (scope === 'session' && !store.activeTabId) {
+      emptyText = e('no active terminal')
+    } else if (keyword) {
+      emptyText = e('no matching commands')
+    } else {
+      emptyText = scope === 'session'
+        ? e('no commands in this session')
+        : e('no command history')
+    }
+    return (
+      <div className='cmd-history-sidebar'>
+        <div className='cmd-history-sidebar-scope pd2b'>
+          <Segmented
+            block
+            size='small'
+            value={scope}
+            onChange={setScope}
+            options={[
+              { label: e('current session'), value: 'session' },
+              { label: e('global'), value: 'global' }
+            ]}
+          />
+        </div>
+        <div className='cmd-history-search pd2b'>
+          <InputAutoFocus
+            value={keyword}
+            onChange={handleChange}
+            placeholder={e('search')}
+            className='cmd-history-search-input'
+            allowClear
+          />
+        </div>
+        <div className='cmd-history-list cmd-history-sidebar-list'>
+          {
+            list.length === 0
+              ? (
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={emptyText}
+                />
+                )
+              : list.map(({ id, cmd, time, fillable }) => {
+                const rowProps = fillable
+                  ? {
+                      role: 'button',
+                      tabIndex: 0,
+                      onClick: () => handleSidebarRun(cmd),
+                      onKeyDown: (ev) => {
+                      // Only the row itself: Enter/Space on the copy button
+                      // belongs to the button, not to the fill action.
+                        if (ev.target !== ev.currentTarget) return
+                        if (ev.key === 'Enter' || ev.key === ' ') {
+                          ev.preventDefault()
+                          handleSidebarRun(cmd)
+                        }
+                      }
+                    }
+                  : {}
+                return (
+                  <Tooltip
+                    key={id}
+                    trigger={['hover', 'focus']}
+                    placement='right'
+                    overlayStyle={{ maxWidth: 420 }}
+                    title={(
+                      <div className='cmd-history-sidebar-fulltext'>{cmd}</div>
+                    )}
+                  >
+                    <div
+                      className={classNames(
+                        'cmd-history-sidebar-item',
+                        { fillable }
+                      )}
+                      {...rowProps}
+                    >
+                      <span
+                        className='cmd-history-sidebar-time'
+                        title={time}
+                      >
+                        {formatSidebarTime(time)}
+                      </span>
+                      <span className='cmd-history-sidebar-cmd'>{cmd}</span>
+                      <Button
+                        type='text'
+                        size='small'
+                        icon={<CopyOutlined />}
+                        className='cmd-history-sidebar-copy'
+                        aria-label={e('copy')}
+                        onClick={(ev) => handleCopyCommand(cmd, ev)}
+                      />
+                    </div>
+                  </Tooltip>
+                )
+              })
+          }
+        </div>
+      </div>
+    )
+  }
+
+  /**
+   * Build a merged view of command history for the right panel / footer popover.
+   * Groups by command, sums counts, takes max lastUseTime. Sorted by lastUseTime desc.
+   */
+  const getMergedHistory = () => {
+    const map = new Map()
+    for (const item of (terminalCommandHistory || [])) {
+      const existing = map.get(item.cmd)
+      if (existing) {
+        existing.count += (item.count || 1)
+        if (item.lastUseTime > existing.lastUseTime) {
+          existing.lastUseTime = item.lastUseTime
+        }
+      } else {
+        map.set(item.cmd, {
+          id: item.id,
+          cmd: item.cmd,
+          count: item.count || 1,
+          lastUseTime: item.lastUseTime
+        })
+      }
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      new Date(b.lastUseTime).getTime() - new Date(a.lastUseTime).getTime()
+    )
+  }
+
+  const historyArray = getMergedHistory()
 
   let filtered = filterArray(historyArray, keyword)
 
@@ -421,6 +622,11 @@ export default auto(function CmdHistory (props) {
       }
     </>
   )
+
+  // left sidebar: dedicated layout — no trigger, no popover, no modals
+  if (sidebar) {
+    return renderSidebar()
+  }
 
   // docked in the right side panel: no trigger, no popover — the right panel
   // decides when this is on screen, via store.rightPanelTab

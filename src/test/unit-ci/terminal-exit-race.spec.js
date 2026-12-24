@@ -58,6 +58,10 @@ describe('exit vs the teardown race', () => {
     const term = new Terminal()
     const cmdAddon = new CommandTrackerAddon()
     cmdAddon.activate(term)
+    // A bash-like session: the integration reports the command line via
+    // 633;E, so hasCommandTracking() is true and shouldUseManualHistory()
+    // defers to the frames - the setup the keystroke fallback must survive.
+    cmdAddon.setCommandTrackingSupported(true)
     const recorded = []
     window.store.addCmdHistory = cmd => recorded.push(cmd)
     cmdAddon.onCommandExecuted(cmd => window.store.addCmdHistory(cmd))
@@ -71,6 +75,9 @@ describe('exit vs the teardown race', () => {
     // tracker, so history is expected to ride the 633;E frames - the very
     // setup where `exit` used to go missing.
     const host = Object.assign({}, suggestionsMixin, {
+      // The Enter path attributes history to the submitting tab via
+      // props.tab.id; only the id is needed here.
+      props: { tab: { id: 'exit-race-tab' } },
       term,
       cmdAddon,
       closeSuggestions () {},
