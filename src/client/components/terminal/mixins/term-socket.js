@@ -86,6 +86,28 @@ export const socketMixin = {
     return `ws://${host}:${port}/terminals/${id}?token=${tokenElecterm}`
   },
 
+  /**
+   * DEC private mode 25 (DECTCEM) off: hide the cursor once the session is
+   * gone - a blinking block parked at the last prompt reads as "still
+   * listening" while the pane is actually stopped.
+   *
+   * The escape sequence is the only mechanism that reaches both renderers:
+   * xterm maps `?25l` to `coreService.isCursorHidden`, which the DOM
+   * renderer and the WebGL addon both honor, and parsing the sequence
+   * schedules a refresh of the cursor row by itself, so the hide lands even
+   * when no further output follows the close. CSS can not do it (WebGL
+   * paints the cursor onto a canvas) and `cursorStyle` has no "none".
+   *
+   * Nothing ever writes the matching `?25h`: every recovery path (reload
+   * button, auto reconnect) mints a new tab id and remounts the pane with a
+   * fresh terminal, and the reload screen replay serializes with
+   * `excludeModes: true`, so the stopped instance's hidden state never
+   * travels to the replacement.
+   */
+  hideStoppedSessionCursor () {
+    this.term?.write('\x1b[?25l')
+  },
+
   async remoteInit (term = this.term) {
     this.oscTitleStopped = false
     this.setState({
@@ -231,6 +253,7 @@ export const socketMixin = {
     if (!r) {
       this.setStatus(statusMap.error)
       this.setState({ loading: false, sessionStopped: true })
+      this.hideStoppedSessionCursor()
       if (isAutoReconnect && !needsInteractiveInput(id)) {
         this.scheduleAutoReconnect(3000)
         return
@@ -464,6 +487,7 @@ export const socketMixin = {
       return this.props.delTab(this.props.tab.id)
     }
     this.setState({ sessionStopped: true, viewPaused: false, loading: false, reattaching: false })
+    this.hideStoppedSessionCursor()
     const { autoReconnectTerminal } = this.props.config
     // A session that ended waiting for an interactive prompt can not come back
     // by itself: the retry would ask for the code again and time out again,
