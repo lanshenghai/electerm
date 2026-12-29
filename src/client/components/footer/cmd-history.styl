@@ -68,11 +68,16 @@
   flex 1
   min-height 0
 
+// VS-Code-list density: the row hugs its text - 12px type on an 18px line
+// box with ~1px of breathing room, so ~20px rows instead of the 32px the
+// 24px antd buttons used to force.
 .cmd-history-item
   display flex
   align-items center
   justify-content space-between
-  padding 4px 8px
+  padding 1px 6px
+  font-size 12px
+  line-height 18px
   cursor pointer
   &:hover
     background var(--main-lighter)
@@ -92,9 +97,9 @@
   min-width 0
 
 .cmd-history-item-count
-  font-size 12px
+  font-size 11px
   color var(--text-color-secondary)
-  padding 0 4px
+  padding 0 2px
   flex-shrink 0
 
 .cmd-history-item-actions
@@ -104,6 +109,21 @@
   align-items center
   .cmd-history-item:hover &
     display flex
+
+// The row height must not be dictated by the action buttons: antd's small
+// button is 24px tall. Shrinking them to the row's 18px line box keeps the
+// icons clickable and the rows as tight as their text. Two classes beat
+// antd's single-class button rules regardless of injection order.
+.cmd-history-item-actions .ant-btn,
+.cmd-history-sidebar-item .ant-btn
+  display inline-flex
+  align-items center
+  justify-content center
+  width 18px
+  min-width 18px
+  height 18px
+  padding 0
+  font-size 12px
 
 .cmd-history-item-more
   cursor pointer
@@ -159,17 +179,20 @@
   overflow hidden
   display flex
   flex-direction column
-  padding 0 8px 8px
+  padding 0 4px 4px
 
 .cmd-history-sidebar-scope
   flex-shrink 0
 
+// Same density as the footer rows: see `.cmd-history-item`.
 .cmd-history-sidebar-item
   display flex
   align-items center
-  gap 6px
-  padding 4px 6px
+  gap 4px
+  padding 1px 4px
   border-radius 4px
+  font-size 12px
+  line-height 18px
   &:hover
     background var(--main-lighter)
   &.fillable
@@ -179,7 +202,7 @@
 
 .cmd-history-sidebar-time
   flex-shrink 0
-  font-size 12px
+  font-size 11px
   color var(--text-color-secondary)
 
 .cmd-history-sidebar-cmd
