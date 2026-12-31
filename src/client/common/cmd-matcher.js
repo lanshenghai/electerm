@@ -46,16 +46,22 @@ const normalizeLiteral = query =>
  */
 export function scoreCommand (command, query) {
   const literal = normalizeLiteral(query)
-  return scoreNormalizedCommand(command, literal, literal.replace(/ /g, ''))
+  const cmd = String(command || '').toLowerCase()
+  return scoreNormalizedCommand(cmd, literal.replace(/ /g, ''), prefixRank(cmd, literal))
 }
 
-function scoreNormalizedCommand (command, literal, q) {
-  const cmd = String(command || '').toLowerCase()
+function prefixRank (cmd, literal) {
+  if (!literal || !cmd.startsWith(literal)) return 0
+  if (cmd === literal) return 3
+  return /\s/.test(cmd.charAt(literal.length)) ? 2 : 1
+}
+
+function scoreNormalizedCommand (cmd, q, prefix) {
   if (!cmd) return -1
   if (!q) return 1
-  if (cmd === literal) return 1000000
-  if (cmd.startsWith(literal)) {
-    return (/\s/.test(cmd.charAt(literal.length)) ? 950000 : 900000) - cmd.length
+  if (prefix === 3) return 1000000
+  if (prefix) {
+    return (prefix === 2 ? 950000 : 900000) - cmd.length
   }
 
   const wordStartOnly = q.length <= 1
@@ -97,23 +103,37 @@ function scoreNormalizedCommand (command, literal, q) {
 }
 
 const MAX_MATCHES = 50
+const RECENCY_HALF_LIFE = 7 * 24 * 60 * 60 * 1000
+const MAX_RECENCY_BONUS = 30
 
 /**
  * Rank `commands` against `query`, best match first. Commands with no match
- * are dropped and at most `limit` (default 50) are returned. Ties keep the
- * input order, so history stays oldest-first among equal scores.
+ * are dropped and at most `limit` (default 50) are returned. Within the same
+ * prefix class, the most recently used command comes first. Recent usage
+ * also boosts close fuzzy matches. Ties keep the input order.
  */
-export function matchCommands (commands = [], query, limit = MAX_MATCHES) {
+export function matchCommands (commands = [], query, limit = MAX_MATCHES, lastUsed) {
   const literal = normalizeLiteral(query)
   const fuzzy = literal.replace(/ /g, '')
   const scored = []
+  const now = Date.now()
   for (const command of commands) {
     if (!command) continue
-    const score = scoreNormalizedCommand(command, literal, fuzzy)
+    const cmd = String(command).toLowerCase()
+    const prefix = prefixRank(cmd, literal)
+    const score = scoreNormalizedCommand(cmd, fuzzy, prefix)
     if (score >= 0) {
-      scored.push({ command, score })
+      const time = lastUsed?.get(command) || 0
+      const bonus = time
+        ? MAX_RECENCY_BONUS * 2 ** (-Math.max(0, now - time) / RECENCY_HALF_LIFE)
+        : 0
+      scored.push({ command, prefix, time, score: score + bonus })
     }
   }
-  scored.sort((a, b) => b.score - a.score)
+  scored.sort((a, b) =>
+    b.prefix - a.prefix ||
+    (a.prefix ? b.time - a.time : 0) ||
+    b.score - a.score
+  )
   return scored.slice(0, limit).map(item => item.command)
 }

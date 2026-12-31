@@ -436,18 +436,18 @@ export default class TerminalCmdSuggestions extends Component {
   }
 
   _suggestionsCache = null
-  _suggestionsCacheKey = ''
 
   getSuggestions = () => {
     // A popup above the cursor uses the same relevance order.
     const { cmd, aiSuggestions } = this.state
     const { suggestions } = this.props
-    const cacheKey = cmd + '|' + (aiSuggestions?.length || 0) + '|' + (suggestions?.history?.length || 0) + '|' + (suggestions?.batch?.length || 0) + '|' + (suggestions?.quick?.length || 0)
-    if (this._suggestionsCache && this._suggestionsCacheKey === cacheKey) {
-      return this._suggestionsCache
+    const cached = this._suggestionsCache
+    if (cached && cached.cmd === cmd && cached.aiSuggestions === aiSuggestions && cached.suggestions === suggestions) {
+      return cached.results
     }
     const {
       history = [],
+      lastUsed,
       batch = [],
       quick = []
     } = suggestions || {}
@@ -463,7 +463,7 @@ export default class TerminalCmdSuggestions extends Component {
       }
     }
 
-    const ranked = matchCommands([...items.keys()], cmd)
+    const ranked = matchCommands([...items.keys()], cmd, undefined, lastUsed)
     const shown = new Set(ranked)
     const finalRes = ranked.map(command => items.get(command))
     // AI can suggest commands based on intent even without a text match.
@@ -472,8 +472,7 @@ export default class TerminalCmdSuggestions extends Component {
       shown.add(command)
       finalRes.push(items.get(command))
     }
-    this._suggestionsCache = finalRes
-    this._suggestionsCacheKey = cacheKey
+    this._suggestionsCache = { cmd, aiSuggestions, suggestions, results: finalRes }
     return finalRes
   }
 

@@ -121,4 +121,37 @@ describe('command fuzzy matcher', () => {
     assert.equal(matchCommands(many, 'cmd', 10).length, 10)
     assert.deepEqual(matchCommands(many, 'cmd', 2), ['cmd-0', 'cmd-1'])
   })
+
+  test('recent usage boosts close matches before the result is capped', async () => {
+    const { matchCommands } = await loadMatcher()
+    const now = Date.now()
+    const lastUsed = new Map([
+      ['git status', now - 30 * 24 * 60 * 60 * 1000],
+      ['git switch main', now],
+      ['echo git', now],
+      ['ls', now]
+    ])
+    const commands = ['git status', 'git switch main', 'echo git', 'git', 'ls']
+    assert.deepEqual(
+      matchCommands(commands, 'git', 2, lastUsed),
+      ['git', 'git switch main']
+    )
+    assert.deepEqual(
+      matchCommands(commands, 'git', undefined, lastUsed),
+      ['git', 'git switch main', 'git status', 'echo git']
+    )
+  })
+
+  test('the latest whole-word prefix can outrank a shorter recent command', async () => {
+    const { matchCommands } = await loadMatcher()
+    const now = Date.now()
+    const lastUsed = new Map([
+      ['show route', now - 1000],
+      ['show platform ha-status', now]
+    ])
+    assert.deepEqual(
+      matchCommands(['show route', 'show platform ha-status'], 'show', undefined, lastUsed),
+      ['show platform ha-status', 'show route']
+    )
+  })
 })
