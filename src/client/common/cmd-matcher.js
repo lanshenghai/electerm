@@ -1,9 +1,9 @@
 /**
  * Fuzzy matching for terminal command suggestions.
  *
- * The query is matched case-insensitively as an ordered subsequence of the
- * command, with spaces ignored: "p s" matches "show platform ha-status"
- * (p -> platform, s -> status). Whole-word prefixes outrank other prefixes,
+ * The query is matched as an ordered subsequence of the command. Once a
+ * space is typed, the command must start with the exact text through that
+ * space. Whole-word prefixes outrank other prefixes,
  * and prefixes outrank every subsequence
  * match; within subsequence matches, a query starting on a word or CLI-token
  * boundary (the "ha" in "ha-status") outranks one that only threads through
@@ -14,6 +14,10 @@
 // dot join parts of one CLI token (for example "ha-status"), so they are not
 // boundaries; spaces and path separators remain boundaries.
 const SEPARATORS = ' /\\:,'
+const FUZZY_MATCH = 0
+const PARTIAL_PREFIX = 1
+export const WHOLE_WORD_PREFIX = 2
+const EXACT_MATCH = 3
 
 const isWordStart = (cmd, index) =>
   index === 0 || SEPARATORS.includes(cmd[index - 1])
@@ -27,6 +31,24 @@ const isBoundaryStart = (cmd, ci) =>
 
 const normalizeLiteral = query =>
   String(query || '').toLowerCase().trim().replace(/\s+/g, ' ')
+
+export function requiredCommandPrefix (query) {
+  const input = String(query || '')
+  return input.slice(0, input.indexOf(' ') + 1)
+}
+
+function prepareQuery (query) {
+  const literal = normalizeLiteral(query)
+  return { literal, fuzzy: literal.replace(/ /g, ''), requiredPrefix: requiredCommandPrefix(query) }
+}
+
+function matchCommand (command, { literal, fuzzy, requiredPrefix }) {
+  const text = String(command || '')
+  if (!text.startsWith(requiredPrefix)) return { prefix: FUZZY_MATCH, score: -1 }
+  const cmd = text.toLowerCase()
+  const prefix = prefixRank(cmd, literal)
+  return { prefix, score: scoreNormalizedCommand(cmd, fuzzy, prefix) }
+}
 
 /**
  * Score how well `query` matches `command`; higher is better, -1 means no
@@ -45,23 +67,21 @@ const normalizeLiteral = query =>
  *   Word starts, earlier/tighter spans and shorter commands break ties.
  */
 export function scoreCommand (command, query) {
-  const literal = normalizeLiteral(query)
-  const cmd = String(command || '').toLowerCase()
-  return scoreNormalizedCommand(cmd, literal.replace(/ /g, ''), prefixRank(cmd, literal))
+  return matchCommand(command, prepareQuery(query)).score
 }
 
 function prefixRank (cmd, literal) {
-  if (!literal || !cmd.startsWith(literal)) return 0
-  if (cmd === literal) return 3
-  return /\s/.test(cmd.charAt(literal.length)) ? 2 : 1
+  if (!literal || !cmd.startsWith(literal)) return FUZZY_MATCH
+  if (cmd === literal) return EXACT_MATCH
+  return /\s/.test(cmd.charAt(literal.length)) ? WHOLE_WORD_PREFIX : PARTIAL_PREFIX
 }
 
 function scoreNormalizedCommand (cmd, q, prefix) {
   if (!cmd) return -1
   if (!q) return 1
-  if (prefix === 3) return 1000000
+  if (prefix === EXACT_MATCH) return 1000000
   if (prefix) {
-    return (prefix === 2 ? 950000 : 900000) - cmd.length
+    return (prefix === WHOLE_WORD_PREFIX ? 950000 : 900000) - cmd.length
   }
 
   const wordStartOnly = q.length <= 1
@@ -108,32 +128,35 @@ const MAX_RECENCY_BONUS = 30
 
 /**
  * Rank `commands` against `query`, best match first. Commands with no match
- * are dropped and at most `limit` (default 50) are returned. Within the same
- * prefix class, the most recently used command comes first. Recent usage
- * also boosts close fuzzy matches. Ties keep the input order.
+ * are dropped and at most `limit` (default 50) are returned. The lastUsed
+ * map lists commands in execution order, oldest first.
  */
-export function matchCommands (commands = [], query, limit = MAX_MATCHES, lastUsed) {
-  const literal = normalizeLiteral(query)
-  const fuzzy = literal.replace(/ /g, '')
+export function matchCommands (commands, query, limit, lastUsed) {
+  return rankCommands(commands, query, limit, lastUsed).map(item => item.command)
+}
+
+export function rankCommands (commands = [], query, limit = MAX_MATCHES, lastUsed) {
+  const preparedQuery = prepareQuery(query)
   const scored = []
   const now = Date.now()
-  for (const command of commands) {
-    if (!command) continue
-    const cmd = String(command).toLowerCase()
-    const prefix = prefixRank(cmd, literal)
-    const score = scoreNormalizedCommand(cmd, fuzzy, prefix)
-    if (score >= 0) {
-      const time = lastUsed?.get(command) || 0
-      const bonus = time
-        ? MAX_RECENCY_BONUS * 2 ** (-Math.max(0, now - time) / RECENCY_HALF_LIFE)
-        : 0
-      scored.push({ command, prefix, time, score: score + bonus })
-    }
+  const executionOrders = new Map()
+  for (const command of lastUsed?.keys() || []) {
+    executionOrders.set(command, executionOrders.size + 1)
   }
-  scored.sort((a, b) =>
-    b.prefix - a.prefix ||
-    (a.prefix ? b.time - a.time : 0) ||
-    b.score - a.score
-  )
-  return scored.slice(0, limit).map(item => item.command)
+  for (const command of commands) {
+    const { prefix, score } = matchCommand(command, preparedQuery)
+    if (score < 0) continue
+    const time = lastUsed?.get(command) || 0
+    const bonus = time
+      ? MAX_RECENCY_BONUS * 2 ** (-Math.max(0, now - time) / RECENCY_HALF_LIFE)
+      : 0
+    const executionOrder = executionOrders.get(command) || 0
+    scored.push({ command, prefix, time, executionOrder, score: score + bonus })
+  }
+  scored.sort((a, b) => {
+    if (a.prefix !== b.prefix) return b.prefix - a.prefix
+    if (a.prefix === WHOLE_WORD_PREFIX) return b.executionOrder - a.executionOrder
+    return (a.prefix ? b.time - a.time : 0) || b.score - a.score
+  })
+  return scored.slice(0, limit)
 }

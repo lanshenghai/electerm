@@ -5,7 +5,7 @@ const assert = require('node:assert/strict')
 const loadMatcher = () => import('../../client/common/cmd-matcher.js')
 
 describe('command fuzzy matcher', () => {
-  test('letters with spaces match commands they appear in, in order', async () => {
+  test('a query without spaces matches letters in order and ignores case', async () => {
     const { matchCommands, scoreCommand } = await loadMatcher()
     const history = [
       'ls',
@@ -14,17 +14,19 @@ describe('command fuzzy matcher', () => {
       'show platform ha-status',
       'ping 10.0.0.1'
     ]
-    // The reported use case: "p s" finds "show platform ha-status"
-    // (p -> platform, s -> status); spaces in the query are ignored.
-    const res = matchCommands(history, 'p s')
+    const res = matchCommands(history, 'ps')
     assert.deepEqual(res, ['show platform ha-status'])
-    assert.deepEqual(matchCommands(history, 'ps'), res, 'spaces are optional')
-    assert.deepEqual(
-      matchCommands(history, 'P  S'),
-      res,
-      'matching is case-insensitive and space-runs collapse'
-    )
-    assert.ok(scoreCommand('show platform ha-status', 'p s') > 0)
+    assert.deepEqual(matchCommands(history, 'PS'), res)
+    assert.ok(scoreCommand('show platform ha-status', 'ps') > 0)
+  })
+
+  test('the first space requires an exact command prefix including the space', async () => {
+    const { matchCommands, scoreCommand } = await loadMatcher()
+    const commands = ['show', 'showcase route', 'ip show route', 'Show route', 'show route', 'show platform ha-status']
+    assert.deepEqual(matchCommands(commands, 'show '), ['show route', 'show platform ha-status'])
+    assert.deepEqual(matchCommands(commands, 'show ro'), ['show route'])
+    assert.deepEqual(matchCommands(commands, 'sho '), [])
+    assert.equal(scoreCommand('showcase route', 'show '), -1)
   })
 
   test('fragments inside hyphenated commands keep consecutive-letter scores', async () => {
@@ -146,12 +148,12 @@ describe('command fuzzy matcher', () => {
     const { matchCommands } = await loadMatcher()
     const now = Date.now()
     const lastUsed = new Map([
-      ['show route', now - 1000],
+      ['show route', now],
       ['show platform ha-status', now]
     ])
     assert.deepEqual(
-      matchCommands(['show route', 'show platform ha-status'], 'show', undefined, lastUsed),
-      ['show platform ha-status', 'show route']
+      matchCommands(['show a-long-option', 'show a', 'show route', 'show platform ha-status'], 'show', undefined, lastUsed),
+      ['show platform ha-status', 'show route', 'show a-long-option', 'show a']
     )
   })
 })

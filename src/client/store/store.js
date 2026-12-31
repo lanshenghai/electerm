@@ -264,26 +264,19 @@ class Store {
     const lastUsed = new Map()
     for (const { cmd, lastUseTime } of store.terminalCommandHistory) {
       const time = Date.parse(lastUseTime) || 0
-      lastUsed.set(cmd, Math.max(time, lastUsed.get(cmd) || 0))
+      const latest = Math.max(time, lastUsed.get(cmd) || 0)
+      // Move repeated commands to their latest execution position.
+      lastUsed.delete(cmd)
+      lastUsed.set(cmd, latest)
     }
-    const batchInputCommands = store.batchInputs || []
-    const quickCommands = (store.quickCommands || []).reduce(
-      (p, q) => {
-        return [
-          ...p,
-          ...(q.commands || [])
-            .filter(c => c.type !== 'key' && c.command)
-            .map(c => c.command)
-        ]
-      },
-      []
+    const quick = (store.quickCommands || []).flatMap(({ commands }) =>
+      (commands || []).filter(c => c.type !== 'key' && c.command).map(c => c.command)
     )
 
     return {
-      history: [...lastUsed.keys()],
       lastUsed,
-      batch: batchInputCommands,
-      quick: quickCommands
+      batch: store.batchInputs || [],
+      quick
     }
   }
 

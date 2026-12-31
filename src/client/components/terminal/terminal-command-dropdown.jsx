@@ -4,7 +4,7 @@ import SuggestionItem from './cmd-item'
 import { aiSuggestionsCache } from '../../common/cache'
 import { appendMandatoryGuardrails } from '../ai/ai-guardrails'
 import { isAIDisabled } from '../../common/ai-feature'
-import { matchCommands } from '../../common/cmd-matcher'
+import { rankCommands, requiredCommandPrefix } from '../../common/cmd-matcher'
 import { backspaceSequence } from '../../common/terminal-key-sequences'
 import classnames from 'classnames'
 import {
@@ -446,7 +446,6 @@ export default class TerminalCmdSuggestions extends Component {
       return cached.results
     }
     const {
-      history = [],
       lastUsed,
       batch = [],
       quick = []
@@ -455,6 +454,7 @@ export default class TerminalCmdSuggestions extends Component {
     for (const item of aiSuggestions) {
       items.set(item.command, { id: 'AI:' + item.command, ...item })
     }
+    const history = lastUsed?.keys() || []
     for (const [type, commands] of [['H', history], ['B', batch], ['Q', quick]]) {
       for (const command of commands) {
         if (command && !items.has(command)) {
@@ -463,12 +463,13 @@ export default class TerminalCmdSuggestions extends Component {
       }
     }
 
-    const ranked = matchCommands([...items.keys()], cmd, undefined, lastUsed)
-    const shown = new Set(ranked)
-    const finalRes = ranked.map(command => items.get(command))
+    const ranked = rankCommands(items.keys(), cmd, undefined, lastUsed)
+    const shown = new Set(ranked.map(item => item.command))
+    const finalRes = ranked.map(rank => ({ ...items.get(rank.command), rank }))
     // AI can suggest commands based on intent even without a text match.
+    const requiredPrefix = requiredCommandPrefix(cmd)
     for (const { command } of aiSuggestions) {
-      if (shown.has(command)) continue
+      if (shown.has(command) || !command.startsWith(requiredPrefix)) continue
       shown.add(command)
       finalRes.push(items.get(command))
     }
