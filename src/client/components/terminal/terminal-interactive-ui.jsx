@@ -3,7 +3,9 @@
  */
 
 import { useState } from 'react'
-import { Form, Button, Checkbox } from 'antd'
+import { Form, Button, Checkbox, Tooltip } from 'antd'
+import message from '../common/message'
+import { hostKeyActions, hostKeyText, normalizeHostKeyPolicy, policyBookmark, saveHostKeyPolicy } from '../../common/host-key-policy.js'
 import { getBookmarkPasswordRequest } from '../../common/bookmark-password.js'
 import createTitle from '../../common/create-title.jsx'
 import Modal from '../common/modal'
@@ -21,6 +23,11 @@ export default function TermInteractiveUI ({
   const [form] = Form.useForm()
   const [savePassword, setSavePassword] = useState(false)
   const bookmark = getBookmarkPasswordRequest(opts.options.bookmarkPasswordRequest)
+  const target = opts.options.hostKeyTarget
+  const [source] = useState(() => {
+    const item = policyBookmark(tab, target, window.store)
+    return item && { id: item.id, title: item.title || item.host, policy: normalizeHostKeyPolicy(item.hostKeyPolicy) }
+  })
 
   function onCancel () {
     onSend({
@@ -31,6 +38,13 @@ export default function TermInteractiveUI ({
   }
   function onOk () {
     form.submit()
+  }
+  function onPolicy ({ policy, reject }) {
+    if (policy !== source.policy && !saveHostKeyPolicy(opts.tabId, target, window.store, source, policy)) {
+      message.warning(hostKeyText('hostKeyPolicyConflict'))
+      return onCancel()
+    }
+    return reject ? onCancel() : onConfirm()
   }
   function onConfirm () {
     onSend({
@@ -96,24 +110,45 @@ export default function TermInteractiveUI ({
             return <pre key={note + index}>{note}</pre>
           })
         }
-        <FormItem>
-          <Button
-            type='primary'
-            onClick={onConfirm}
-          >
-            {opts.options.submitText || e('save')}
-          </Button>
-          <Button
-            className='mg1l'
-            onClick={onCancel}
-          >
-            {opts.options.cancelText || e('cancel')}
-          </Button>
-        </FormItem>
+        {source
+          ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ width: '100%', overflowWrap: 'anywhere' }}>
+                <strong>{source.title}</strong> · {hostKeyText(target.status === 'mismatch' ? 'hostKeyPolicy' : 'hostKeyAccept')}
+              </div>
+              {hostKeyActions(target.status).map(action => (
+                <Tooltip
+                  key={action.policy}
+                  title={action.policy === 'update' ? hostKeyText('hostKeyPolicyTip') : null}
+                >
+                  <Button
+                    type={action.policy === source.policy ? 'primary' : 'default'}
+                    danger={action.reject}
+                    style={{ paddingInline: 10 }}
+                    onClick={() => onPolicy(action)}
+                  >
+                    {action.label}
+                  </Button>
+                </Tooltip>
+              ))}
+              <Button type='text' style={{ paddingInline: 10 }} onClick={onCancel}>{hostKeyText('hostKeyCancel')}</Button>
+            </div>
+            )
+          : (
+            <FormItem>
+              <Button type='primary' onClick={onConfirm}>
+                {opts.options.submitText || e('save')}
+              </Button>
+              <Button className='mg1l' onClick={onCancel}>
+                {opts.options.cancelText || e('cancel')}
+              </Button>
+            </FormItem>
+            )}
       </div>
     )
   }
   const props = {
+    width: source ? 'min(620px, 96vw)' : undefined,
     maskClosable: false,
     okText: e('submit'),
     onCancel,

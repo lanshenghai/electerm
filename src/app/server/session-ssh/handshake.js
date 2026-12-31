@@ -116,10 +116,17 @@ function handshake (session, conn, connectOptions, target, {
   } else {
     options.hostVerifier = createHostVerifier({
       ...target,
-      async confirm (prompt) {
+      async confirm (prompt, status) {
         // Reading known_hosts is asynchronous. The transport may have closed
         // before the verifier discovers that it needs to ask for confirmation.
         if (disconnected) return false
+        if (bookmarkEndpoint) {
+          const policy = session.initOptions.hostKeyPolicy
+          // Legacy "trust" bookmarks still update changes, but must confirm new keys.
+          if (status === 'mismatch' && (policy === 'update' || policy === 'trust')) return true
+          if (status === 'mismatch' && policy === 'reject') return false
+          prompt.hostKeyTarget = { host: target.host, port: target.port || 22, status }
+        }
         const results = await session.prompts.ask(prompt, undefined, conn)
         return !disconnected && results?.[0] === (prompt.confirmResult || 'trust')
       },

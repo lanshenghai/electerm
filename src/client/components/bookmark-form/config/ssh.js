@@ -2,6 +2,7 @@
 import { formItemLayout } from '../../../common/form-layout.js'
 import { connectionMap, authTypeMap, defaultEnvLang } from '../../../common/constants.js'
 import defaultSetting from '../../../common/default-setting.js'
+import { normalizeHostKeyPolicy } from '../../../common/host-key-policy.js'
 import { createBaseInitValues, getTerminalDefaults, getSshDefaults, getTerminalBackgroundDefaults, getAuthTypeDefault } from '../common/init-values.js'
 import { sshAuthFields, sshSettings, quickCommandsTab, triggersTab, watchersTab, sshTunnelTab, connectionHoppingTab } from './common-fields.js'
 
@@ -12,7 +13,7 @@ const sshConfig = {
   type: connectionMap.ssh,
   initValues: (props) => {
     const { store } = props
-    return createBaseInitValues(props, connectionMap.ssh, {
+    const values = createBaseInitValues(props, connectionMap.ssh, {
       port: 22,
       authType: authTypeMap.password,
       id: '',
@@ -34,6 +35,8 @@ const sshConfig = {
       ...getTerminalBackgroundDefaults(defaultSetting),
       ...getAuthTypeDefault(props)
     })
+    values.hostKeyPolicy = normalizeHostKeyPolicy(values.hostKeyPolicy)
+    return values
   },
   layout: formItemLayout,
   tabs: () => [

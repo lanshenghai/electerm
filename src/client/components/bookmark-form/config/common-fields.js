@@ -11,6 +11,7 @@ import defaultSettings from '../../../common/default-setting'
 import encodes from '../common/encodes'
 import { isEmpty } from 'lodash-es'
 import { hasCredentialProvider } from '../../../common/credential-provider.jsx'
+import { hostKeyPolicyField } from '../../../common/host-key-policy.js'
 
 const e = window.translate
 
@@ -326,6 +327,7 @@ export const lineEndingFields = [
 ]
 
 export const sshSettings = [
+  hostKeyPolicyField,
   {
     type: 'switch',
     name: 'enableSsh',

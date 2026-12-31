@@ -10,18 +10,59 @@ const { utils } = require('@electerm/ssh2')
 
 // Drive ssh2's event order directly: a real TCP connection cannot guarantee
 // that the close falls between a known_hosts read and the ensuing prompt.
-function startHandshake (ask) {
+function startHandshake (ask, hostKeyPolicy, knownHostsPath, bookmarkEndpoint = true) {
   const aborted = []
   const session = {
-    initOptions: {},
+    initOptions: { hostKeyPolicy },
     prompts: { ask, abort: conn => aborted.push(conn) }
   }
   const conn = new EventEmitter()
   let options
   conn.connect = opts => { options = opts }
-  const ready = handshake(session, conn, {}, { host: 'fixture.invalid' }, {})
+  const ready = handshake(session, conn, {}, { host: 'fixture.invalid', knownHostsPath }, { bookmarkEndpoint })
   return { aborted, conn, options, ready }
 }
+
+test('host key policies apply only to the bookmark and preserve revocations', async t => {
+  const { join } = require('node:path')
+  const dir = await fs.promises.mkdtemp(join(require('node:os').tmpdir(), 'ssh-policy-'))
+  t.after(() => fs.promises.rm(dir, { recursive: true, force: true }))
+  const file = join(dir, 'known_hosts')
+  const makeKey = () => utils.parseKey(utils.generateKeyPairSync('ed25519').private).getPublicSSH()
+  const first = makeKey()
+  const changed = makeKey()
+  const revoked = makeKey()
+  await fs.promises.writeFile(file, '@revoked fixture.invalid ssh-ed25519 ' + revoked.toString('base64') + '\n')
+  async function check (policy, key, expected, prompts, endpoint = true) {
+    const ask = t.mock.fn(async () => expected ? ['trust'] : [])
+    const { conn, options, ready } = startHandshake(ask, policy, file, endpoint)
+    const result = await new Promise(resolve => options.hostVerifier(key, resolve))
+    conn.emit('close')
+    await assert.rejects(ready)
+    assert.equal(result, expected, policy)
+    assert.equal(ask.mock.callCount(), prompts, policy)
+    if (prompts) {
+      const target = ask.mock.calls[0].arguments[0].hostKeyTarget
+      assert.deepEqual(target, endpoint
+        ? { host: 'fixture.invalid', port: 22, status: key === changed ? 'mismatch' : 'not-found' }
+        : undefined)
+    }
+  }
+  await check('update', first, true, 0)
+  await check(undefined, changed, false, 1)
+  await check('ask', changed, false, 1)
+  await check('reject', changed, false, 0)
+  await check('trust', changed, false, 1, false)
+  await check('update', changed, true, 0)
+  await check('ask', changed, true, 0)
+  await check('trust', revoked, false, 0)
+  await fs.promises.writeFile(file, '')
+  await check('update', first, false, 1)
+  await check('reject', first, false, 1)
+  await check('ask', first, false, 1)
+  await check('trust', first, true, 1)
+  await check('trust', changed, true, 0)
+})
 
 test('a clean close before ready rejects even when no prompt is outstanding', async () => {
   const { conn, ready, aborted } = startHandshake(assert.fail)

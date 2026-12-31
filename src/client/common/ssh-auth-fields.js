@@ -11,7 +11,7 @@ const credentials = [...credentialInputs, 'identityFiles', 'identitiesOnly', 'di
 export function sshFormValues (form, values, previous) {
   const all = form.getFieldsValue(true)
   const result = { ...values }
-  for (const field of [...credentialInputs, 'profile']) {
+  for (const field of [...credentialInputs, 'profile', 'hostKeyPolicy']) {
     if (Object.hasOwn(all, field)) result[field] = all[field]
   }
   return savedSshAuthFields(previous, result)

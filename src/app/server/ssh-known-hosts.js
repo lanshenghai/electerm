@@ -170,9 +170,9 @@ async function checkKnownHosts (options) {
   const sameTypeEntries = matchingEntries
     .filter(entry => entry.marker !== '@cert-authority')
     .filter(entry => entry.keyType === meta.keyType)
-  const exactMatch = sameTypeEntries.find(entry => entry.keyData === meta.keyData)
-  if (exactMatch) {
-    if (exactMatch.marker === '@revoked') {
+  const exactMatches = sameTypeEntries.filter(entry => entry.keyData === meta.keyData)
+  if (exactMatches.length) {
+    if (exactMatches.some(entry => entry.marker === '@revoked')) {
       return {
         status: 'revoked',
         meta,
@@ -242,7 +242,7 @@ async function removeKnownHost (options) {
     if (!entry) {
       return true
     }
-    if (entry.marker === '@cert-authority') {
+    if (entry.marker === '@cert-authority' || entry.marker === '@revoked') {
       return true
     }
     if (!matchesKnownHostField(entry.hosts, host, port)) {
@@ -391,7 +391,7 @@ function createHostVerifier (options) {
             port,
             meta: result.meta,
             knownHostsPath
-          }))
+          }), result.status)
           if (!accepted) {
             onError && onError(buildHostMismatchError({
               host,
@@ -416,7 +416,7 @@ function createHostVerifier (options) {
           port,
           meta: result.meta,
           knownHostsPath
-        }))
+        }), result.status)
         if (!accepted) {
           onError && onError(new Error('SSH host key verification was canceled by the user.'))
           verify(false)
