@@ -205,6 +205,8 @@ export default function renderAuth (props) {
       >
         <AutoComplete
           {...opts}
+          // Password already renders the form's validation icon.
+          suffix={false}
         >
           <Password />
         </AutoComplete>
