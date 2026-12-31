@@ -9,7 +9,7 @@ const { expect } = require('./common/expect')
 // footerHeight from src/client/common/constants.js: the panel stops above it
 const FOOTER_HEIGHT = 36
 
-test('bookmark edit sub-window stays in the main area and follows its tab', async () => {
+test('bookmark editing opens an independent tab and keeps its draft', async () => {
   const app = await electron.launch(appOptions)
   try {
     const page = await app.firstWindow()
@@ -75,16 +75,18 @@ test('bookmark edit sub-window stays in the main area and follows its tab', asyn
     await expect(panel).toBeVisible({ timeout: 10000 })
     // the bookmark's form rendered inside, not an empty pane
     await expect(panel.locator('.bookmark-form-wrap')).toBeVisible()
-    await expect(panel.locator('.bf-title')).toContainText(e('edit'))
+    await expect(panel.locator('.bf-header')).toHaveCount(0)
 
-    // state: bound to the session's tab, and the modal based flow untouched
+    // Editing selects a separate tab in the main tab bar.
     const state = await page.evaluate(() => ({
       itemId: window.store.bookmarkEditors[window.store.activeTabId]?.id,
       tabId: window.store.activeTabId,
       showModal: window.store.showModal
     }))
     expect(state.itemId).equal('panel-bm-1')
-    expect(state.tabId).equal(tabId)
+    expect(state.tabId).not.toBe(tabId)
+    const editorTab = page.locator(`.tabs .tab[data-id="${state.tabId}"]`)
+    await expect(editorTab.locator('.tab-title-text')).toContainText('Panel bookmark')
     expect(state.showModal).equal(0)
 
     // geometry: right of the sidebar, above the footer, never over the toolbar
@@ -114,46 +116,58 @@ test('bookmark edit sub-window stays in the main area and follows its tab', asyn
     const otherTab = page.locator(`.tabs .tab[data-id="${otherTabId}"]`)
     const title = panel.locator('input[id$="_title"]')
     await expect(title).toHaveValue('Panel bookmark')
+    await expect(editorTab.locator('.tab-title-text')).not.toHaveText(/^\*/)
     await title.fill('Unsaved title')
-    await otherTab.locator('.tab-title-text').click()
-    await expect(panel).toBeHidden()
+    await expect(editorTab.locator('.tab-title-text')).toHaveText(/^\*/)
+    await title.fill('Panel bookmark')
+    await expect(editorTab.locator('.tab-title-text')).not.toHaveText(/^\*/)
+    await title.fill('Unsaved title')
     await sessionTab.locator('.tab-title-text').click()
-    await expect(panel).toBeVisible()
+    await expect(panel).toBeHidden()
+    await editorTab.locator('.tab-title-text').click()
     await expect(title).toHaveValue('Unsaved title')
 
-    // Split the sessions. The editor is clipped to the origin session and
-    // its visibility still follows the focused tab across panes.
-    await page.evaluate(({ tabId, otherTabId }) => {
+    // Opening the same bookmark from its session focuses the existing draft.
+    await page.openContextMenu(`.tabs .tab[data-id="${tabId}"]`)
+    await editMenuItem.click()
+    await expect(title).toHaveValue('Unsaved title')
+    expect(await page.evaluate(() => Object.keys(window.store.bookmarkEditors))).toEqual([state.tabId])
+
+    const discardDialog = page.locator('.ant-modal-confirm').filter({
+      hasText: 'Discard unsaved bookmark changes?'
+    })
+    await page.evaluate(id => window.store.closeTabsRight(id), tabId)
+    await expect(discardDialog).toBeVisible()
+    await discardDialog.getByRole('button', { name: e('cancel') }).click()
+    await expect(discardDialog).toBeHidden()
+    await expect(title).toHaveValue('Unsaved title')
+
+    // The editor occupies its own pane when the layout is split.
+    await page.evaluate(({ editorId, otherTabId }) => {
       const { store } = window
       store.setLayout('c2', false)
-      store.tabs.find(tab => tab.id === tabId).batch = 1
+      store.tabs.find(tab => tab.id === editorId).batch = 1
       store.clickTab(otherTabId, 0)
-      store.clickTab(tabId, 1)
-    }, { tabId, otherTabId })
+      store.clickTab(editorId, 1)
+    }, { editorId: state.tabId, otherTabId })
     await expect(page.locator('.sessions-split')).toBeVisible()
-    await sessionTab.locator('.tab-title-text').click()
-    await expect(panel).toBeVisible()
     const otherSession = page.locator(`.session-wrap.session-${otherTabId}`)
     await expect(otherSession).toBeVisible()
     const splitBox = await panel.boundingBox()
     const otherPane = await otherSession.boundingBox()
     expect(splitBox.x).toBeGreaterThanOrEqual(otherPane.x + otherPane.width - 1)
     await otherTab.locator('.tab-title-text').click()
-    await expect(panel).toBeHidden()
-    await sessionTab.locator('.tab-title-text').click()
-    await expect(title).toBeVisible()
     await expect(title).toHaveValue('Unsaved title')
+    await editorTab.hover()
+    await editorTab.locator('.tab-close').click()
+    await expect(discardDialog).toBeVisible()
+    await discardDialog.getByRole('button', { name: 'Discard changes' }).click()
+    await expect(editorTab).toHaveCount(0)
+    await expect(sessionTab).toHaveCount(1)
 
-    // the sub-window's own close affordance hides it
-    await page.click('.bookmark-edit-panel .bf-close')
-    await expect(panel).toHaveCount(0)
-    expect(await page.evaluate(id => !!window.store.bookmarkEditors[id], tabId)).equal(false)
-
-    // Reopening starts from the saved bookmark. The tab close button remains
-    // available while editing and removes the editor with the session.
+    // Saving updates the bookmark. Closing its source session leaves the editor open.
     await page.openContextMenu(`.tabs .tab[data-id="${tabId}"]`)
     await editMenuItem.click()
-    await expect(panel).toBeVisible({ timeout: 10000 })
     await expect(title).toHaveValue('Panel bookmark')
     await title.fill('Updated bookmark')
     await panel.getByText(e('save'), { exact: true }).click()
@@ -162,19 +176,15 @@ test('bookmark edit sub-window stays in the main area and follows its tab', asyn
     ))
     await sessionTab.hover()
     await sessionTab.locator('.tab-close').click()
-    await page.waitForFunction(id => !window.store.bookmarkEditors[id], tabId)
-    await expect(panel).toHaveCount(0)
-
-    // Editing a disconnected bookmark uses the active content pane and
-    // leaves the set of open sessions alone.
-    await otherTab.locator('.tab-title-text').click()
-    const tabCount = await page.evaluate(() => window.store.tabs.length)
-    await bookmarkRow.hover()
-    await bookmarkRow.locator('.edit-icon').click()
+    await expect(sessionTab).toHaveCount(0)
     await expect(title).toHaveValue('Updated bookmark')
-    expect(await page.evaluate(() => window.store.tabs.length)).equal(tabCount)
-    expect(await page.evaluate(() => window.store.showModal)).equal(0)
-    await panel.locator('.bf-close').click()
+    const reopenedId = await page.evaluate(() => Object.keys(window.store.bookmarkEditors)[0])
+    const reopenedTab = page.locator(`.tabs .tab[data-id="${reopenedId}"]`)
+    await expect(reopenedTab.locator('.tab-title-text')).not.toHaveText(/^\*/)
+    await reopenedTab.hover()
+    await reopenedTab.locator('.tab-close').click()
+    await expect(panel).toHaveCount(0)
+    expect(await page.evaluate(() => Object.keys(window.store.bookmarkEditors))).toEqual([])
 
     // The empty workspace can also edit a bookmark without connecting.
     await page.evaluate(() => window.store.removeTabs(() => true))
@@ -186,9 +196,10 @@ test('bookmark edit sub-window stays in the main area and follows its tab', asyn
     const emptyEditorBox = await panel.boundingBox()
     expect(emptyEditorBox.x).toBeGreaterThanOrEqual(sidebarBox.x + sidebarBox.width - 1)
     expect(emptyEditorBox.y + emptyEditorBox.height).toBeLessThanOrEqual(geo.innerHeight - FOOTER_HEIGHT + 1)
-    expect(await page.evaluate(() => window.store.tabs.length)).equal(0)
+    expect(await page.evaluate(() => window.store.tabs.length)).equal(1)
     expect(await page.evaluate(() => window.store.showModal)).equal(0)
-    await panel.locator('.bf-close').click()
+    await page.locator('.tabs .tab.active-all').hover()
+    await page.locator('.tabs .tab.active-all .tab-close').click()
     await expect(panel).toHaveCount(0)
   } finally {
     await app.close()
@@ -238,8 +249,10 @@ test('the sidebar bookmark toolbar manages bookmarks without opening settings', 
     await panel.locator('input[id$="_host"]').fill('toolbar.example')
     await panel.getByText(e('save'), { exact: true }).click()
     await page.waitForFunction(() => window.store.bookmarks.some(item => item.title === 'Toolbar bookmark'))
-    await expect(panel.locator('.bf-title')).toContainText(e('edit'))
-    await panel.locator('.bf-close').click()
+    await expect(panel.locator('.bf-header')).toHaveCount(0)
+    await expect(panel.locator('.bf-actions').getByRole('button', { name: e('copy'), exact: true })).toBeVisible()
+    await page.locator('.tabs .tab.active-all').hover()
+    await page.locator('.tabs .tab.active-all .tab-close').click()
 
     await toolbar.getByTitle(e('edit'), { exact: true }).click()
     await expect(sidebar.locator('.tree-select-wrapper')).toBeVisible()

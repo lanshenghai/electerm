@@ -38,14 +38,10 @@ export default auto(function BookmarkSelect (props) {
     }
   }
   const editBookmark = (item) => {
-    const matchesBookmark = tab => tab.from === settingMap.bookmarks && tab.srcId === item.id
-    const tab = store.tabs.find(tab => tab.id === store.activeTabId && matchesBookmark(tab)) ||
-      store.tabs.find(matchesBookmark)
     if (!(store.pinned && !store.isMobile)) {
       store.setOpenedSideBar('')
     }
-    const activeTab = store.tabs.find(tab => tab.id === store.activeTabId)
-    store.openBookmarkEditPanel(item, tab?.id || activeTab?.id || store.tabs[0]?.id || '')
+    store.openBookmarkEdit(item)
   }
 
   // doubleClickToOpenBookmark: a single click only marks the row, the session

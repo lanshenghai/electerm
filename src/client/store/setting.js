@@ -7,11 +7,13 @@ import message from '../components/common/message'
 import copy from 'json-deep-copy'
 import {
   settingMap,
+  statusMap,
   settingCommonId,
   settingSyncId,
   modals
 } from '../common/constants'
 import getInitItem from '../common/init-setting-item'
+import generate from '../common/id-with-stamp'
 import newTerm from '../common/new-terminal'
 import settingList from '../common/setting-list'
 import { requireTermOfUse } from '../common/term-of-use'
@@ -33,39 +35,29 @@ export default Store => {
     )
   }
 
-  Store.prototype.openBookmarkEdit = function (item) {
-    const { store } = window
-    store.storeAssign({
-      settingTab: settingMap.bookmarks
-    })
-    store.setSettingItem(item)
-    store.openSettingModal()
-    store.settingMobileView = 'content'
-  }
-
-  Store.prototype.openBookmarkEditPanel = function (item, tabId) {
+  Store.prototype.openBookmarkEdit = function (item, sourceTabId) {
     const { store } = window
     if (store.isSecondInstance) {
-      return message.warning(
-        e('sencondInstanceTip')
-      )
+      return message.warning(e('sencondInstanceTip'))
     }
-    const tab = store.tabs.find(tab => tab.id === tabId)
-    if (!tab && (tabId || store.tabs.length)) {
-      return
+    const existing = store.tabs.find(tab => store.bookmarkEditors[tab.id]?.id === item.id)
+    if (store.showModal === modals.setting) {
+      store.hideSettingModal()
     }
-    if (tab) {
-      store.clickTab(tabId, tab.batch ?? 0)
-      store.blur()
+    store.blur()
+    if (existing) {
+      store.clickTab(existing.id, existing.batch)
+      return existing.id
     }
-    if (store.bookmarkEditors[tabId]?.id !== item.id) {
-      store.bookmarkEditors[tabId] = item
-    }
-  }
-
-  Store.prototype.hideBookmarkEditPanel = function (tabId) {
-    const { store } = window
-    delete store.bookmarkEditors[tabId]
+    const source = store.tabs.find(tab => tab.id === sourceTabId)
+    const id = generate()
+    store.bookmarkEditors[id] = item
+    return store.addTab({
+      id,
+      isBookmarkEditor: true,
+      status: statusMap.default,
+      batch: source?.batch ?? store.currentLayoutBatch
+    })
   }
 
   Store.prototype.handleOpenQuickCommandsSetting = function () {

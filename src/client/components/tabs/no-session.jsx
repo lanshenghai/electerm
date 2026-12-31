@@ -1,6 +1,5 @@
 import { Button } from 'antd'
 import { auto } from 'manate/react'
-import BookmarkEditPanel from '../bookmark-form/edit-panel'
 import { RobotOutlined } from '@ant-design/icons'
 import LogoElem from '../common/logo-elem.jsx'
 import HistoryPanel from '../sidebar/history'
@@ -11,15 +10,6 @@ import './no-session.styl'
 const e = window.translate
 
 export default auto(function NoSessionPanel ({ height, onNewTab, onNewSsh, batch }) {
-  const { store } = window
-  const bookmark = batch === 0 && !store.tabs.length && store.bookmarkEditors['']
-  if (bookmark) {
-    return (
-      <div className='no-sessions' style={{ textAlign: 'start' }}>
-        <BookmarkEditPanel store={store} item={bookmark} tabId='' tabsHeight={0} visible />
-      </div>
-    )
-  }
   const props = {
     style: {
       height: height + 'px'

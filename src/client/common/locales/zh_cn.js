@@ -1,4 +1,6 @@
 export default {
+  discardBookmarkChanges: '确定放弃未保存的书签修改吗？',
+  discardBookmarkChangesConfirm: '放弃修改',
   hostKeyAccept: '信任并保存，今后密钥变化时如何处理？',
   hostKeyAskNext: '本次更新，下次询问',
   hostKeyUpdateNext: '始终自动更新',

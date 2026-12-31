@@ -4,6 +4,7 @@
 
 import {
   settingMap,
+  newBookmarkIdPrefix,
   terminalLocalType
 } from './constants'
 import ItemIcon from '../components/common/item-icon.jsx'
@@ -22,6 +23,14 @@ function maskHost (hostOrIp = '') {
 export default function createTitle (res, hide = true, config = window.store.config) {
   if (!res) {
     return ''
+  }
+  if (res.isBookmarkEditor) {
+    const item = window.store.bookmarkEditors[res.id]
+    if (!item || item.id.startsWith(newBookmarkIdPrefix)) {
+      return e('newBookmark')
+    }
+    return e('edit') + ' ' + e('bookmarks') + ' ? ' +
+      (item.title || createTitle(item, hide, config))
   }
   const {
     host, port, username, title, type, url,

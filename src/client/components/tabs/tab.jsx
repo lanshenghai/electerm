@@ -397,8 +397,7 @@ class Tab extends Component {
     if (!item) {
       return
     }
-    // sub-window bound to this session's tab (VS Code settings-like)
-    window.store.openBookmarkEditPanel(item, this.props.tab.id)
+    window.store.openBookmarkEdit(item, this.props.tab.id)
   }
 
   renderContext = () => {
@@ -443,7 +442,7 @@ class Tab extends Component {
         icon: <iconsMap.CodeOutlined />,
         label: e('newTab')
       },
-      {
+      !tab.isBookmarkEditor && {
         key: 'handleDup',
         icon: <iconsMap.CopyOutlined />,
         label: e('duplicate'),
@@ -454,13 +453,13 @@ class Tab extends Component {
         icon: <iconsMap.CodeOutlined />,
         label: e('newTabOnSameConnection')
       },
-      {
+      !tab.isBookmarkEditor && {
         key: 'cloneToNextLayout',
         icon: <iconsMap.CopyOutlined />,
         label: e('cloneToNextLayout'),
         extra: cloneToNextShortcut
       },
-      {
+      !tab.isBookmarkEditor && {
         key: 'doRename',
         icon: <iconsMap.EditOutlined />,
         label: e('rename')
@@ -477,7 +476,7 @@ class Tab extends Component {
           : <iconsMap.PushpinOutlined />,
         label: tab.isPinned ? e('unpin') : e('pin')
       },
-      {
+      !tab.isBookmarkEditor && {
         key: 'handleReloadTab',
         icon: <iconsMap.ReloadOutlined />,
         label: e('reload'),
@@ -586,10 +585,11 @@ class Tab extends Component {
       status
     )
     const title = createTabTitle(tab)
+    const tabTitle = tab.isBookmarkDirty ? '* ' + title : title
     const oscTitle = getOscTitle(tab, config?.useTerminalControlledTitle, config?.hideIP)
     const tooltipLabel = oscTitle
-      ? <><div className='tab-osc-tooltip'><bdi>{oscTitle}</bdi></div>{title}</>
-      : title
+      ? <><div className='tab-osc-tooltip'><bdi>{oscTitle}</bdi></div>{tabTitle}</>
+      : tabTitle
     const tooltipTitle = status === statusMap.success && sshTunnelResults?.length
       ? this.renderTitle(sshTunnelResults, tooltipLabel)
       : tooltipLabel
@@ -644,7 +644,7 @@ class Tab extends Component {
               onContextMenuCapture={this.handleContextMenuCapture}
               onClickCapture={this.handleClickCapture}
               onClick={this.handleClick}
-              onDoubleClick={this.handleDup}
+              onDoubleClick={tab.isBookmarkEditor ? undefined : this.handleDup}
             >
               {
                 status === 'error' && (
@@ -678,7 +678,7 @@ class Tab extends Component {
                       <span className='tab-osc-sep'>·</span>
                     </>
                   )}
-                  <span className='tab-title-text'>{title}</span>
+                  <span className='tab-title-text'>{tabTitle}</span>
                 </span>
               </span>
             </div>

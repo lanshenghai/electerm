@@ -7,7 +7,7 @@ import { Form, Tabs } from 'antd'
 import message from '../common/message'
 import { renderFormItem } from './common/fields'
 import SubmitButtons from './common/submit-buttons'
-import { uniq } from 'lodash-es'
+import { cloneDeep, isEqual, uniq } from 'lodash-es'
 import {
   authTypeMap,
   settingMap,
@@ -23,6 +23,8 @@ import newTerm from '../../common/new-terminal'
 import { isValidIP } from '../../common/is-ip'
 import { action as manateAction } from 'manate'
 
+const watchFormValues = values => values
+
 export default function FormRenderer ({ config, props, onForm }) {
   const initialValues = config.initValues(props)
   const [form] = Form.useForm()
@@ -30,6 +32,15 @@ export default function FormRenderer ({ config, props, onForm }) {
   const [authType, setAuthType] = useState(initialValues.authType || authTypeMap.password)
   const [testing, setTesting] = useState(false)
   const action = useRef('submit')
+  const savedValues = useRef()
+  const watchedValues = Form.useWatch(watchFormValues, { form, preserve: true })
+  const { onDirtyChange } = props
+
+  function markSaved () {
+    if (!onDirtyChange) return
+    savedValues.current = cloneDeep(form.getFieldsValue(true))
+    onDirtyChange(false)
+  }
 
   // hand the form instance up so the header can read the current values
   useEffect(() => {
@@ -48,11 +59,18 @@ export default function FormRenderer ({ config, props, onForm }) {
     form.resetFields()
     form.setFieldsValue(init)
     setAuthType(init.authType || authTypeMap.password)
+    markSaved()
   }, [
     props.currentBookmarkGroupId,
     props.formData?.id,
     config.key
   ])
+
+  useEffect(() => {
+    if (onDirtyChange && savedValues.current) {
+      onDirtyChange(!isEqual(savedValues.current, form.getFieldsValue(true)))
+    }
+  }, [form, watchedValues, onDirtyChange])
 
   const updateBookmarkGroups = manateAction((bookmark, categoryId) => {
     const {
@@ -179,6 +197,7 @@ export default function FormRenderer ({ config, props, onForm }) {
     if (evt && evt !== 'connect') {
       if (config.key === 'ssh') syncSavedSshIdentity(form, obj)
       submit(evt, obj)
+      markSaved()
     }
     if (evt !== 'save' && evt !== 'saveAndCreateNew') {
       window.store.currentLayoutBatch = window.openTabBatch || 0
@@ -350,7 +369,9 @@ export default function FormRenderer ({ config, props, onForm }) {
         onConnect={connect}
         onTestConnection={testConnection}
         testing={testing}
-      />
+      >
+        {props.actionExtra}
+      </SubmitButtons>
     </Form>
   )
 }

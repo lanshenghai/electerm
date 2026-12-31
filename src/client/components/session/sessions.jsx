@@ -66,11 +66,8 @@ export default class Sessions extends Component {
         style: this.computeSessionStyle(batch),
         className: cls
       }
-      const store = window.store
-      const bookmark = store.bookmarkEditors[id]
-      const editingBookmark = !!bookmark && id === activeTabId
+      const Content = tab.isBookmarkEditor ? BookmarkEditPanel : Session
       const sessProps = {
-        editingBookmark,
         activeTabId,
         layout: this.props.layout,
         tab,
@@ -98,18 +95,7 @@ export default class Sessions extends Component {
       }
       return (
         <div {...sessionWrapProps} key={id}>
-          <Session
-            {...sessProps}
-          />
-          {bookmark && (
-            <BookmarkEditPanel
-              store={store}
-              item={bookmark}
-              tabId={id}
-              tabsHeight={this.props.tabsHeight}
-              visible={editingBookmark}
-            />
-          )}
+          <Content {...sessProps} />
         </div>
       )
     })

@@ -1,4 +1,6 @@
 export default {
+  discardBookmarkChanges: 'Discard unsaved bookmark changes?',
+  discardBookmarkChangesConfirm: 'Discard changes',
   hostKeyAccept: 'Trust and save. What if the key changes?',
   hostKeyAskNext: 'Update once',
   hostKeyUpdateNext: 'Always update',

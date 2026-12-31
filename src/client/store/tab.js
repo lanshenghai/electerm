@@ -2,6 +2,9 @@
  * tabs related functions
  */
 
+import { Modal } from 'antd'
+import english from '../common/locales/en_us.js'
+import chinese from '../common/locales/zh_cn.js'
 import { debounce, isEqual } from 'lodash-es'
 import {
   splitConfig,
@@ -27,6 +30,41 @@ function captureSshSessionState (tab, config) {
   return shouldCaptureTerminalReloadStateOnReconnect(tab, config)
     ? refs.get(`term-${tab.id}`)?.getReloadState?.()
     : undefined
+}
+
+function confirmTabClose (tabs, close) {
+  if (!tabs.some(tab => tab.isBookmarkDirty)) {
+    return close()
+  }
+  const language = window.store.config.language || window.initLanguage || 'en_us'
+  const fallback = language.startsWith('zh') ? chinese : english
+  const locale = window.getLang()
+  Modal.confirm({
+    title: locale?.discardBookmarkChanges || fallback.discardBookmarkChanges,
+    okText: locale?.discardBookmarkChangesConfirm || fallback.discardBookmarkChangesConfirm,
+    cancelText: window.translate('cancel'),
+    okButtonProps: { danger: true },
+    autoFocusButton: 'cancel',
+    onOk: close
+  })
+}
+
+function closeTabsInBatch (target, tabs) {
+  const { store } = window
+  const ids = new Set(tabs.map(tab => tab.id))
+  return confirmTabClose(tabs, () => {
+    const remainingTarget = store.tabs.find(tab => tab.id === target.id)
+    if (remainingTarget) {
+      const activeBatchKey = `activeTabId${remainingTarget.batch}`
+      if (ids.has(store.activeTabId) && store.currentLayoutBatch === remainingTarget.batch) {
+        store.activeTabId = remainingTarget.id
+      }
+      if (ids.has(store[activeBatchKey])) {
+        store[activeBatchKey] = remainingTarget.id
+      }
+    }
+    store.removeTabs(tab => ids.has(tab.id))
+  })
 }
 
 export default Store => {
@@ -69,40 +107,23 @@ export default Store => {
     const { store } = window
     const tabIds = new Set(list.map(tab => tab.id))
     for (const id of Object.keys(store.bookmarkEditors)) {
-      if (id && !tabIds.has(id)) store.hideBookmarkEditPanel(id)
+      if (!tabIds.has(id)) delete store.bookmarkEditors[id]
     }
     store.tabs = list
   }
 
   Store.prototype.delTab = function (id) {
-    return window.store.removeTabs({ id })
+    const { store } = window
+    const tabs = store.tabs.filter(tab => tab.id === id)
+    return confirmTabClose(tabs, () => store.removeTabs({ id }))
   }
 
   Store.prototype.closeTabsRight = function (id) {
-    const { store } = window
-    const { tabs } = store
-    const targetTab = tabs.find(t => t.id === id)
-    if (!targetTab) {
-      return
-    }
-    const targetBatch = targetTab.batch
-    const targetIndex = tabs.findIndex(t => t.id === id)
-
-    // Remove all tabs in the same batch that are to the right
-    for (let i = tabs.length - 1; i > targetIndex; i--) {
-      const closingTab = tabs[i]
-      if (closingTab.batch === targetBatch) {
-        // Handle current tab closure
-        if (closingTab.id === store.activeTabId) {
-          store.activeTabId = id
-        } else if (closingTab.id === store[`activeTabId${targetBatch}`]) {
-          store[`activeTabId${targetBatch}`] = id
-        }
-
-        tabs.splice(i, 1)
-        store.hideBookmarkEditPanel(closingTab.id)
-      }
-    }
+    const { tabs } = window.store
+    const index = tabs.findIndex(tab => tab.id === id)
+    if (index === -1) return
+    const target = tabs[index]
+    return closeTabsInBatch(target, tabs.slice(index + 1).filter(tab => tab.batch === target.batch))
   }
 
   Store.prototype.reloadTab = function (tabId = window.store.activeTabId) {
@@ -116,6 +137,7 @@ export default Store => {
     }
 
     const oldTab = tabs[index]
+    if (oldTab.isBookmarkEditor) return
     const oldBatch = oldTab.batch
 
     // Reload state is captured only for a shell terminal refresh/reconnect
@@ -149,7 +171,6 @@ export default Store => {
 
     // Remove old tab
     tabs.splice(index, 1)
-    store.hideBookmarkEditPanel(tabId)
 
     // Update active tab id synchronously (same as addTab) so the new tab's
     // container is already visible (display:block) by the time its Terminal
@@ -194,6 +215,7 @@ export default Store => {
     }
 
     const sourceTab = tabs[targetIndex]
+    if (sourceTab.isBookmarkEditor) return
     const source = reuseConnection && refs.get(`term-${tabId}`)?.sshShareToken
     if (reuseConnection && !source) return
     const sessionState = !reuseConnection && captureSshSessionState(sourceTab, store.config)
@@ -236,27 +258,10 @@ export default Store => {
   }
 
   Store.prototype.closeOtherTabs = function (id) {
-    const { store } = window
-    const { tabs } = store
-    const targetTab = tabs.find(t => t.id === id)
-    if (!targetTab) {
-      return
-    }
-    const currentBatch = targetTab.batch
-
-    for (let i = tabs.length - 1; i >= 0; i--) {
-      const tab = tabs[i]
-      if (tab.batch === currentBatch && tab.id !== id) {
-        if (tab.id === store.activeTabId) {
-          store.activeTabId = id
-        }
-        if (tab.id === store[`activeTabId${currentBatch}`]) {
-          store[`activeTabId${currentBatch}`] = id
-        }
-        tabs.splice(i, 1)
-        store.hideBookmarkEditPanel(tab.id)
-      }
-    }
+    const { tabs } = window.store
+    const target = tabs.find(tab => tab.id === id)
+    if (!target) return
+    return closeTabsInBatch(target, tabs.filter(tab => tab.id !== id && tab.batch === target.batch))
   }
 
   Store.prototype.removeTabs = function (condition) {
@@ -312,7 +317,7 @@ export default Store => {
       // the delay ends
       for (const id of removedIds) {
         window.store.stopQuickCommand(id)
-        window.store.hideBookmarkEditPanel(id)
+        delete window.store.bookmarkEditors[id]
       }
       // keep what was recorded in a closed tab, the user can still save it
       if (removedIds.includes(window.store.qmRecording?.tabId)) {
@@ -418,6 +423,7 @@ export default Store => {
       newTab = newTerm()
     }
     if (
+      !newTab.isBookmarkEditor &&
       (!newTab.type || newTab.type === 'local') &&
       !newTab.host &&
       !window.store.hasNodePty
@@ -476,8 +482,10 @@ export default Store => {
     store[`activeTabId${batchNum}`] = newTab.id
     store.activeTabId = newTab.id
     store.currentLayoutBatch = batchNum
-    store.updateHistory(newTab)
-    publishTabEvent('tabOpen', newTab)
+    if (!newTab.isBookmarkEditor) {
+      store.updateHistory(newTab)
+      publishTabEvent('tabOpen', newTab)
+    }
     return newTab.id
   }
 
@@ -532,7 +540,7 @@ export default Store => {
   }
 
   Store.prototype.cloneToNextLayout = function (tab = window.store.currentTab) {
-    if (!tab) {
+    if (!tab || tab.isBookmarkEditor) {
       return
     }
     const { store } = window

@@ -665,7 +665,6 @@ export default class SessionWrapper extends Component {
     )
     const divProps = {
       className: cls,
-      inert: this.props.editingBookmark || undefined,
       onDragEnter: this.onDragEnter,
       onDragLeave: this.onDragLeave,
       onDrop: this.onDrop,

@@ -17,7 +17,7 @@ import {
   terminalSpiceType
 } from '../../common/constants'
 import { createTitleWithTag } from '../../common/create-title'
-import { LoadingOutlined, BookOutlined, RobotOutlined, CloseOutlined } from '@ant-design/icons'
+import { LoadingOutlined, BookOutlined, RobotOutlined } from '@ant-design/icons'
 import sessionConfig from './config/session-config'
 import renderForm from './render-form'
 import AIBookmarkForm from './ai-bookmark-form'
@@ -82,7 +82,6 @@ export default class BookmarkIndex2 extends PureComponent {
     this.setState({ bookmarkType: event.target.value })
   }
 
-  // the form instance lives in FormRenderer, the copy menu lives in the header
   handleFormReady = (form) => {
     this.form = form
   }
@@ -154,25 +153,6 @@ export default class BookmarkIndex2 extends PureComponent {
     )
   }
 
-  // the bookmark edit sub-window (edit-panel.jsx) passes onClose; the
-  // modal-based flows don't, and keep their own close affordances
-  renderCloseButton () {
-    const { onClose } = this.props
-    if (!onClose) {
-      return null
-    }
-    return (
-      <Button
-        type='text'
-        size='small'
-        className='bf-close'
-        aria-label={e('close')}
-        icon={<CloseOutlined />}
-        onClick={onClose}
-      />
-    )
-  }
-
   renderAiForm () {
     return (
       <AIBookmarkForm
@@ -186,13 +166,16 @@ export default class BookmarkIndex2 extends PureComponent {
     if (aiMode) {
       return this.renderAiForm()
     }
-    return renderForm(bookmarkType, this.props, this.handleFormReady)
+    const props = this.props.inTab
+      ? { ...this.props, actionExtra: <CopyBookmark getValues={this.getFormValues} /> }
+      : this.props
+    return renderForm(bookmarkType, props, this.handleFormReady)
   }
 
   render () {
     const { formData } = this.props
     const { id = '' } = formData
-    const { type } = this.props
+    const { type, inTab } = this.props
     if (type !== settingMap.bookmarks) return null
     const { ready, bookmarkType } = this.state
     if (!ready) {
@@ -206,23 +189,28 @@ export default class BookmarkIndex2 extends PureComponent {
     const keys = Object.keys(sessionConfig)
     return (
       <div className='form-wrap bookmark-form-wrap pd1x'>
-        <div className='form-title bf-header'>
-          <div className='bf-heading'>
-            <h2 className='bf-title'>
-              <BookOutlined />
-              <span>
-                {((!isNew ? e('edit') : e('new')) + ' ' + e(settingMap.bookmarks))}
-              </span>
-              {this.renderTitle(formData, isNew)}
-            </h2>
-            <div className='bf-heading-actions'>
-              {this.renderAIButton(isNew)}
-              <CopyBookmark getValues={this.getFormValues} />
-              {this.renderCloseButton()}
-            </div>
+        {(!inTab || isNew) && (
+          <div className='form-title bf-header'>
+            {!inTab
+              ? (
+                <div className='bf-heading'>
+                  <h2 className='bf-title'>
+                    <BookOutlined />
+                    <span>
+                      {((!isNew ? e('edit') : e('new')) + ' ' + e(settingMap.bookmarks))}
+                    </span>
+                    {this.renderTitle(formData, isNew)}
+                  </h2>
+                  <div className='bf-heading-actions'>
+                    {this.renderAIButton(isNew)}
+                    <CopyBookmark getValues={this.getFormValues} />
+                  </div>
+                </div>
+                )
+              : this.renderAIButton(isNew)}
+            {this.renderTypes(bookmarkType, isNew, keys)}
           </div>
-          {this.renderTypes(bookmarkType, isNew, keys)}
-        </div>
+        )}
         {this.renderForm()}
       </div>
     )
