@@ -1,4 +1,5 @@
 export default {
+  sessionClockTimeZone: '会话时区',
   discardBookmarkChanges: '确定放弃未保存的书签修改吗？',
   discardBookmarkChangesConfirm: '放弃修改',
   hostKeyAccept: '信任并保存，今后密钥变化时如何处理？',

@@ -1,4 +1,5 @@
 export default {
+  sessionClockTimeZone: 'Session time zone',
   discardBookmarkChanges: 'Discard unsaved bookmark changes?',
   discardBookmarkChangesConfirm: 'Discard changes',
   hostKeyAccept: 'Trust and save. What if the key changes?',

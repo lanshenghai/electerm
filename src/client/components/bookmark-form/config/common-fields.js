@@ -12,8 +12,22 @@ import encodes from '../common/encodes'
 import { isEmpty } from 'lodash-es'
 import { hasCredentialProvider } from '../../../common/credential-provider.jsx'
 import { hostKeyPolicyField } from '../../../common/host-key-policy.js'
+import { getClockTimeZoneOptions } from '../../../common/clock-time-zones.js'
 
 const e = window.translate
+
+export function clockTimeZoneField () {
+  return {
+    type: 'select',
+    name: 'clockTimeZone',
+    label: () => e('sessionClockTimeZone'),
+    options: getClockTimeZoneOptions(),
+    props: {
+      placeholder: '+00:00 UTC',
+      showSearch: { optionFilterProp: 'label' }
+    }
+  }
+}
 
 const commonLangOptions = [
   'zh_CN.GBK',

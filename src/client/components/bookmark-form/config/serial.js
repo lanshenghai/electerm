@@ -2,7 +2,7 @@ import { formItemLayout } from '../../../common/form-layout.js'
 import { terminalSerialType, commonBaudRates, commonDataBits, commonStopBits, commonParities } from '../../../common/constants.js'
 import defaultSettings from '../../../common/default-setting.js'
 import { createBaseInitValues, getTerminalBackgroundDefaults } from '../common/init-values.js'
-import { commonFields, lineEndingFields, triggersTab } from './common-fields.js'
+import { commonFields, lineEndingFields, triggersTab, clockTimeZoneField } from './common-fields.js'
 import { serialEncoding, serialEncodingOptions } from '../common/encodes.js'
 
 const e = window.translate
@@ -65,6 +65,7 @@ const serialConfig = {
         { type: 'switch', name: 'xoff', label: 'xoff', valuePropName: 'checked' },
         { type: 'switch', name: 'xany', label: 'xany', valuePropName: 'checked' },
         { ...commonFields.encode, options: serialEncodingOptions },
+        clockTimeZoneField(),
         ...lineEndingFields,
         {
           type: 'input',

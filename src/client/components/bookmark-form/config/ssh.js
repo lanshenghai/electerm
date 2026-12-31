@@ -4,7 +4,7 @@ import { connectionMap, authTypeMap, defaultEnvLang } from '../../../common/cons
 import defaultSetting from '../../../common/default-setting.js'
 import { normalizeHostKeyPolicy } from '../../../common/host-key-policy.js'
 import { createBaseInitValues, getTerminalDefaults, getSshDefaults, getTerminalBackgroundDefaults, getAuthTypeDefault } from '../common/init-values.js'
-import { sshAuthFields, sshSettings, quickCommandsTab, triggersTab, watchersTab, sshTunnelTab, connectionHoppingTab } from './common-fields.js'
+import { sshAuthFields, sshSettings, quickCommandsTab, triggersTab, watchersTab, sshTunnelTab, connectionHoppingTab, clockTimeZoneField } from './common-fields.js'
 
 const e = window.translate
 
@@ -43,7 +43,7 @@ const sshConfig = {
     {
       key: 'auth',
       label: e('auth'),
-      fields: sshAuthFields
+      fields: [...sshAuthFields, clockTimeZoneField()]
     },
     {
       key: 'settings',

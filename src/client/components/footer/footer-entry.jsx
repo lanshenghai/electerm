@@ -1,11 +1,12 @@
 import { auto } from 'manate/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { debounce } from 'lodash-es'
 import {
   Select,
   Dropdown,
   Badge,
-  Button
+  Button,
+  Popover
 } from 'antd'
 import { BarChartOutlined, BulbFilled, BulbOutlined, TranslationOutlined, DoubleRightOutlined, FunctionOutlined } from '@ant-design/icons'
 import './footer.styl'
@@ -19,6 +20,7 @@ import Qm from '../quick-commands/quick-commands-select'
 import TriggerSessionModal from '../triggers/trigger-session-modal'
 import AIIcon from '../icons/ai-icon'
 import { isAIDisabled } from '../../common/ai-feature'
+import { getClockTimeZoneOptions } from '../../common/clock-time-zones'
 import CmdHistory from './cmd-history'
 import QmRunStatus from '../quick-commands/qm-run-status'
 import QmRunInTabs from '../quick-commands/qm-run-in-tabs'
@@ -28,6 +30,62 @@ import QmPrompt from '../quick-commands/qm-prompt'
 const e = window.translate
 
 const encodingOptions = encodes.map(value => ({ value, label: value.toUpperCase() }))
+
+function SessionClock ({ timeZone, onTimeZoneChange }) {
+  const [now, setNow] = useState(() => new Date())
+  const [open, setOpen] = useState(false)
+  const options = useMemo(() => open ? getClockTimeZoneOptions() : [], [open])
+  const formatter = useMemo(() => new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+    ...(timeZone === 'UTC' ? {} : { timeZoneName: 'short' })
+  }), [timeZone])
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const label = e('sessionClockTimeZone')
+  const zonePicker = (
+    <Select
+      aria-label={label}
+      showSearch={{ optionFilterProp: 'label' }}
+      options={options}
+      value={timeZone}
+      style={{ width: 'min(320px, 70vw)' }}
+      onChange={value => {
+        onTimeZoneChange(value)
+        setOpen(false)
+      }}
+    />
+  )
+  return (
+    <Popover
+      placement='topRight'
+      trigger='click'
+      open={open}
+      onOpenChange={setOpen}
+      title={label}
+      content={zonePicker}
+    >
+      <Button
+        type='text'
+        size='small'
+        className='terminal-footer-clock'
+        title={timeZone}
+        aria-expanded={open}
+      >
+        <time dateTime={now.toISOString()}>
+          {formatter.format(now)}{timeZone === 'UTC' && ' UTC'}
+        </time>
+      </Button>
+    </Popover>
+  )
+}
 
 function CmdSuggestionsToggle ({ pane, enabled, onToggle }) {
   const [suppressed, setSuppressed] = useState(false)
@@ -314,6 +372,7 @@ export default auto(function FooterEntry (props) {
     style: footerStyle
   }
   const showTerminal = inActiveTerminal && !inActiveFileManager
+  const clockTab = showTerminal && props.store.currentTab
   return (
     <div {...sideProps}>
       <div className='terminal-footer-flex'>
@@ -338,6 +397,13 @@ export default auto(function FooterEntry (props) {
         )}
         {showTerminal && renderEncodingInfo()}
         {showTerminal && renderInfoIcon()}
+        {clockTab && (
+          <SessionClock
+            key={clockTab.id}
+            timeZone={clockTab.clockTimeZone || 'UTC'}
+            onTimeZoneChange={clockTimeZone => props.store.updateTab(clockTab.id, { clockTimeZone })}
+          />
+        )}
       </div>
     </div>
   )

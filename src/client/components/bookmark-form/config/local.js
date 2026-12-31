@@ -7,7 +7,7 @@ import {
   getTerminalBackgroundDefaults
 } from '../common/init-values.js'
 import defaultSettings from '../../../common/default-setting.js'
-import { commonFields, triggersTab } from './common-fields.js'
+import { commonFields, triggersTab, clockTimeZoneField } from './common-fields.js'
 
 const e = window.translate
 
@@ -31,6 +31,7 @@ const localConfig = {
         commonFields.category,
         commonFields.colorTitle,
         commonFields.description,
+        clockTimeZoneField(),
         commonFields.enableTerminalImage,
         commonFields.runScripts,
         // where the shell starts; also the base a ctrl+clicked relative path is
