@@ -99,6 +99,7 @@ function startElectron () {
     process.execPath,
     [
       path.join(cwd, 'node_modules/electron/cli.js'),
+      '--remote-debugging-port=9222',
       '-r',
       'dotenv/config',
       'src/app/app'
