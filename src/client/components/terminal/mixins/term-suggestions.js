@@ -497,7 +497,13 @@ export const suggestionsMixin = {
   },
 
   shouldUseManualHistory () {
-    return !this.cmdAddon || !this.cmdAddon.hasCommandTracking()
+    if (!this.cmdAddon?.hasCommandTracking()) return true
+    // A command like su can open an uninstrumented shell while the parent
+    // is still running. Only accept an echoed line at a new shell prompt.
+    // The parent's D/A/B frames restore normal tracking without a timeout.
+    const prompt = this.inputBeforeTyping
+    return !!(this.cmdAddon.awaitingShellPrompt && prompt &&
+      promptEnding.test(prompt) && this.getCurrentInput(true).startsWith(prompt))
   },
 
   parse (rawText) {

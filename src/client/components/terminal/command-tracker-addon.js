@@ -31,6 +31,7 @@ export class CommandTrackerAddon {
     this.cwd = ''
     this.powerShellVersion = null
     this.shellIntegrationActive = false
+    this.awaitingShellPrompt = false
     // Whether this shell's integration reports the executed command line via
     // OSC 633;E. Static per shell type, set by the startup queue once the
     // shell is detected (commandTrackingShellTypes in shell.js). Default
@@ -95,6 +96,7 @@ export class CommandTrackerAddon {
   // has parsed the rest of the write. OSC B gives an exact end immediately.
   // A marker follows the row when scrollback is trimmed.
   trackPrompt (atEnd) {
+    this.awaitingShellPrompt = false
     this.clearPrompt()
     const term = this.terminal
     const marker = term?.registerMarker?.()
@@ -203,10 +205,12 @@ export class CommandTrackerAddon {
         return true
 
       case 'C': // Command execution started
+        this.awaitingShellPrompt = true
         this.clearPrompt()
         return true
 
       case 'D': // Command finished
+        this.awaitingShellPrompt = false
         // Parse exit code if provided
         if (args) {
           this.lastExitCode = parseInt(args, 10)
@@ -216,6 +220,7 @@ export class CommandTrackerAddon {
         return true
 
       case 'E': // Command line
+        this.awaitingShellPrompt = true
         this.clearPrompt()
         // The actual command being executed
         this.executedCommand = this._deserializeOscValue(args)

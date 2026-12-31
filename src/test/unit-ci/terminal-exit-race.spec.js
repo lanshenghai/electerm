@@ -49,6 +49,47 @@ describe('exit vs the teardown race', () => {
     assert.deepEqual(executed, ['ls'], 'the exit frame died with the terminal')
   })
 
+  test('an unmarked nested shell records echoed commands until the parent resumes', async t => {
+    const { Terminal } = require('@xterm/xterm')
+    const { CommandTrackerAddon } = await loadTracker()
+    const { suggestionsMixin } = await loadMixin()
+    const term = new Terminal()
+    const cmdAddon = new CommandTrackerAddon()
+    term.loadAddon(cmdAddon)
+    t.after(() => term.dispose())
+    cmdAddon.setCommandTrackingSupported(true)
+    const history = []
+    window.store.addCmdHistory = cmd => history.push(cmd)
+    cmdAddon.onCommandExecuted(cmd => history.push(cmd))
+    const host = Object.assign({}, suggestionsMixin, {
+      term, cmdAddon, props: { tab: { id: 'nested' } }, closeSuggestions () {}
+    })
+    host.resetTypedLine()
+    const write = data => new Promise(resolve => term.write(data, resolve))
+    const osc = data => `\x1b]633;${data}\x07`
+    const submit = async (cmd, echo = true) => {
+      for (const ch of cmd) host.handleInputEvent(ch)
+      if (echo) await write(cmd)
+      host.handleInputEvent('\r')
+    }
+    const parent = osc('A') + '$ ' + osc('B')
+    const child = '\r\n[BOOTZ IDLE] root@host:/home/coherent# '
+    await write(parent)
+    await submit('su root')
+    await write('\r\n' + osc('E;su root') + osc('C') + 'Password: ')
+    await submit('hidden', false)
+    await write(child)
+    await submit('ls')
+    await write(child)
+    await submit('ls')
+    await write(child)
+    await submit('exit')
+    await write('\r\n' + osc('D;0') + parent)
+    await submit('pwd')
+    await write('\r\n' + osc('E;pwd'))
+    assert.deepEqual(history, ['su root', 'ls', 'ls', 'exit', 'pwd'])
+  })
+
   test('exit typed at the prompt reaches history even when teardown wins the race', async t => {
     const { Terminal } = require('@xterm/xterm')
     const { default: AttachAddon } = await loadAddon()
